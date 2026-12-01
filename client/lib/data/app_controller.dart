@@ -91,6 +91,8 @@ class AppController extends ChangeNotifier {
   String? _epoch;
   int _sequence = 0;
   bool _syncing = false;
+  String? openingThread;
+  int _selectionRequest = 0;
   bool _disposed = false;
   bool _foreground = true;
   bool _usageLoading = false;
@@ -144,6 +146,8 @@ class AppController extends ChangeNotifier {
     _sequence = 0;
     _buffer.clear();
     _syncing = false;
+    _selectionRequest++;
+    openingThread = null;
     conversation.reset();
     projects = [];
     threads = [];
@@ -471,17 +475,24 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> selectThread(String id) async {
+    final request = ++_selectionRequest;
+    openingThread = id;
     _syncing = true;
     _buffer.clear();
+    notifyListeners();
     try {
       await conversation.select(id, archived: archivedThreads);
+      if (request != _selectionRequest || _disposed) return;
       for (final event in _buffer) {
         _dispatch(event);
       }
       _buffer.clear();
     } finally {
-      _syncing = false;
-      notifyListeners();
+      if (request == _selectionRequest && !_disposed) {
+        _syncing = false;
+        openingThread = null;
+        notifyListeners();
+      }
     }
   }
 
@@ -871,6 +882,8 @@ class AppController extends ChangeNotifier {
     authenticated = false;
     _threadListGeneration++;
     _accountGeneration++;
+    _selectionRequest++;
+    openingThread = null;
     conversation.reset();
     projects = [];
     threads = [];

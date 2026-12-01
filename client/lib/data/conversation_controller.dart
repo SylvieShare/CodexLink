@@ -140,6 +140,7 @@ class ConversationController extends ChangeNotifier {
   // History refreshes must not invalidate an in-flight submission. Only a
   // session reset (logout/login) makes its response belong to an old session.
   int _sessionGeneration = 0;
+  int _selectionRequest = 0;
   bool _disposed = false;
   final ValueNotifier<int> streamRevision = ValueNotifier(0);
   List<AttachmentUpload> get uploads => _uploads[threadId] ?? const [];
@@ -295,11 +296,14 @@ class ConversationController extends ChangeNotifier {
         queueActionBusy) {
       throw const ApiError('Дождитесь отправки и проверьте результат перед переходом в другой чат.');
     }
+    final request = ++_selectionRequest;
+    final previousKey = threadId == null ? null : _draftKey(threadId!);
+    final previousDraft = draft;
     _draftTimer?.cancel();
     final preferences = await SharedPreferences.getInstance();
-    if (threadId != null) {
-      await preferences.setString(_draftKey(threadId!), draft);
-    }
+    if (_disposed || request != _selectionRequest) return;
+    if (previousKey != null) await preferences.setString(previousKey, previousDraft);
+    if (_disposed || request != _selectionRequest) return;
     threadId = id;
     serviceTier = null;
     serviceTierKnown = false;
@@ -1488,6 +1492,7 @@ class ConversationController extends ChangeNotifier {
   }
 
   void reset() {
+    _selectionRequest++;
     _generation++;
     _sessionGeneration++;
     _queueRevision++;

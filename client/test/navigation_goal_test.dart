@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:codex_link/data/api_client.dart';
+import 'package:codex_link/data/models.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/ui/conversation_screen.dart';
 import 'package:codex_link/ui/home_screen.dart';
@@ -304,6 +305,58 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('a newly opened history starts at its tail and stays put while reading', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(430, 830);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final c = ready(ApiClient(client:MockClient((_) async => response({}))));
+    addTearDown(c.dispose);
+    final chat = c.conversation..threadId = 'first';
+    await t.pumpWidget(MaterialApp(home:Scaffold(body: ConversationScreen(appController:c, onCreate:() async {}))));
+    ConversationItem message(String id, int lines) => ConversationItem(id, 'turn-$id',
+        {'type':'agentMessage','text':List.filled(lines, 'Строка $id').join('\n')});
+    chat.items.addAll(List.generate(80,(i)=>message('old-$i', i % 7 + 1)));
+    chat.notifyListeners();
+    await t.pump();
+    final list = find.byKey(const ValueKey('conversation-history'));
+    ScrollPosition position() => t.widget<CustomScrollView>(list).controller!.position;
+    expect(position().extentBefore, 0);
+    final tail = find.byKey(const ValueKey('old-79'));
+    expect(t.getBottomLeft(tail).dy,closeTo(t.getBottomLeft(list).dy,1));
+    expect(find.text('К последнему сообщению'), findsNothing);
+
+    final drag = await t.startGesture(t.getCenter(list));
+    await drag.moveBy(const Offset(0, 40));
+    await t.pump();
+    await drag.moveBy(const Offset(0, 24));
+    await t.pump();
+    expect(find.text('К последнему сообщению'), findsOneWidget);
+    await drag.up();
+    await t.pumpAndSettle();
+    final reader = find.byKey(const ValueKey('old-78'));
+    final readerY = t.getTopLeft(reader).dy;
+    chat.items.last.replace({'type':'agentMessage','text':List.filled(12, 'Дополнение').join('\n')},isStreaming:false);
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(reader).dy, closeTo(readerY, 1));
+    final before = t.getTopLeft(tail).dy;
+    chat.items.add(message('new', 8));
+    chat.notifyListeners();
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(tail).dy, closeTo(before, 1));
+    await t.tap(find.text('К последнему сообщению'));
+    await t.pump();
+    expect(position().extentBefore, 0);
+    expect(t.getBottomLeft(find.byKey(const ValueKey('new'))).dy, closeTo(t.getBottomLeft(list).dy, 1));
+
+    chat.threadId = 'second';
+    chat.items..clear()..addAll(List.generate(45, (i)=>message('second-$i', 3)));
+    chat.notifyListeners();
+    await t.pump();
+    expect(position().extentBefore, 0);
+    expect(t.getBottomLeft(find.byKey(const ValueKey('second-44'))).dy, closeTo(t.getBottomLeft(list).dy, 1));
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
     'older messages load on upward scroll and preserve reading position',
     (t) async {

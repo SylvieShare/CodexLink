@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +17,7 @@ import 'question_prompt.dart';
 import 'queued_input_bar.dart';
 import 'composer_status_bar.dart';
 import 'file_preview.dart';
+import 'history_anchor.dart';
 import 'composer_commands.dart';
 import 'task_activity.dart';
 import 'usage_panels.dart';
@@ -37,11 +39,13 @@ class ConversationScreen extends StatefulWidget {
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   bool _goalBusy = false;
   final Key _historyCenter = UniqueKey();
   final _expandedActionIds = <String>{};
-  String? _historyBoundaryId;
+  String? _readingPivotId;
+  String? _latestVisibleId;
+  int _viewportEpoch = 0;
   bool _follow = true;
   String? _lastThread;
   ConversationController get controller => widget.appController.conversation;
@@ -49,50 +53,56 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     _lastThread = controller.threadId;
-    _historyBoundaryId = controller.items.firstOrNull?.id;
-    controller.streamRevision.addListener(_updated);
     controller.addListener(_changed);
-    _scroll.addListener(() {
-      if (_scroll.hasClients) {
-        final follow = _scroll.position.maxScrollExtent - _scroll.offset < 120;
-        if (_follow != follow) setState(() => _follow = follow);
-        if (!_follow) _loadOlderNearStart();
-      }
-    });
-    _updated();
+    _scroll.addListener(_onScroll);
   }
 
   void _changed() {
-    if (_lastThread != controller.threadId) {
-      _lastThread = controller.threadId;
-      _expandedActionIds.clear();
+    if (_lastThread == controller.threadId) return;
+    _lastThread = controller.threadId;
+    _expandedActionIds.clear();
+    _follow = true;
+    _readingPivotId = null;
+    _latestVisibleId = null;
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients || _scroll.positions.length != 1) return;
+    final position = _scroll.position;
+    if (_follow &&
+        position.extentBefore > 1 &&
+        position.userScrollDirection != ScrollDirection.idle) {
+      setState(() {
+        _readingPivotId = _latestVisibleId;
+        _follow = false;
+      });
+    } else if (!_follow &&
+        position.extentBefore <= 0.5 &&
+        position.isScrollingNotifier.value) {
+      _returnToLatest();
+      return;
+    }
+    if (!_follow) _loadOlderNearStart();
+  }
+
+  void _returnToLatest() {
+    setState(() {
       _follow = true;
-      _historyBoundaryId = null;
-    }
-    if (_historyBoundaryId == null && controller.items.isNotEmpty) {
-      _historyBoundaryId = controller.items.first.id;
-    }
-    _updated();
+      _readingPivotId = null;
+      _viewportEpoch++;
+    });
   }
 
   void _loadOlderNearStart() {
     if (_scroll.hasClients &&
-        _scroll.position.extentBefore < 240 &&
+        _scroll.positions.length == 1 &&
+        _scroll.position.extentAfter < 240 &&
         !controller.loading &&
         !controller.loadingOlder &&
         controller.olderError == null &&
         controller.itemsCursor != null) {
       unawaited(controller.loadOlder());
     }
-  }
-
-  void _updated() {
-    if (!_follow || !mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients && _follow) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-    });
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -108,6 +118,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     listenable: controller,
     builder: (context, _) {
       final colors = Theme.of(context).colorScheme;
+      final opening = widget.appController.openingThread;
+      if (opening != null && opening != controller.threadId) {
+        return const Center(child: CircularProgressIndicator());
+      }
       if (controller.threadId == null) {
         return Column(
           children: [
@@ -275,10 +289,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               right: 24,
                               bottom: 16,
                               child: FilledButton.tonalIcon(
-                                onPressed: () {
-                                  setState(() => _follow = true);
-                                  _updated();
-                                },
+                                onPressed: _returnToLatest,
                                 icon: const Icon(
                                   Icons.arrow_downward,
                                   size: 16,
@@ -477,9 +488,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _messageList() {
     final items = <ConversationItem>[];
-    var boundary = 0;
+    var boundary = -1;
     for (final item in controller.items) {
-      if (item.id == _historyBoundaryId) boundary = items.length;
       // Finished reasoning without a visible summary is not a break between actions.
       if (item.type == 'reasoning' &&
           !item.streaming &&
@@ -488,10 +498,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
           )) {
         continue;
       }
+      if (item.id == _readingPivotId) boundary = items.length;
       items.add(item);
     }
+    _latestVisibleId = items.lastOrNull?.id;
     final rows = <({int start, int end, bool header})>[];
-    var split = 0;
     for (var start = 0; start < items.length;) {
       var end = start + 1;
       if (_isAction(items[start])) {
@@ -513,9 +524,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
           }
         }
       }
-      if (end <= boundary) split = rows.length;
       start = end;
     }
+    // While reading older messages, append newer rows on the other side of a
+    // fixed sliver origin. Older history can also grow without moving this origin.
+    final pivot = boundary < 0
+        ? rows.length - 1
+        : rows.lastIndexWhere((r) => r.start <= boundary && r.end > boundary);
+    Key keyAt(int i) {
+      final row = rows[i];
+      if (!row.header) return ValueKey(items[row.start].id);
+      final anchor = boundary >= row.start && boundary < row.end
+          ? boundary
+          : row.start;
+      return ValueKey('actions-${items[anchor].id}');
+    }
+
+    final rowIndex = {for (var i = 0; i < rows.length; i++) keyAt(i): i};
     Widget rowAt(int index) {
       final row = rows[index];
       if (!row.header) return _message(items[row.start]);
@@ -523,11 +548,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final expanded = actions.any(
         (item) => _expandedActionIds.contains(item.id),
       );
-      final anchor = boundary >= row.start && boundary < row.end
-          ? boundary
-          : row.start;
       return Center(
-        key: ValueKey('actions-${items[anchor].id}'),
+        key: keyAt(index),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: Padding(
@@ -564,53 +586,70 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
     }
 
-    // Slivers before this stable center grow upwards. Prepending history never
-    // changes the scroll coordinate of the message the user is reading.
-    return NotificationListener<OverscrollNotification>(
-      onNotification: (event) {
-        if (event.depth == 0 && event.overscroll < 0) _loadOlderNearStart();
-        return false;
-      },
-      child: CustomScrollView(
-        key: const ValueKey('conversation-history'),
-        controller: _scroll,
-        center: _historyCenter,
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Center(
-                child: controller.olderError != null
-                    ? TextButton.icon(
-                        onPressed: controller.loadingOlder
-                            ? null
-                            : controller.loadOlder,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text(
-                          'Не удалось загрузить историю. Повторить',
-                        ),
-                      )
-                    : controller.loadingOlder
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const SizedBox(height: 4),
+    return KeyedSubtree(
+      key: ValueKey((controller.threadId, _viewportEpoch)),
+      child: NotificationListener<OverscrollNotification>(
+        onNotification: (event) {
+          if (event.depth == 0 && event.overscroll > 0) _loadOlderNearStart();
+          return false;
+        },
+        child: CustomScrollView(
+          key: const ValueKey('conversation-history'),
+          controller: _scroll,
+          reverse: true,
+          center: _historyCenter,
+          slivers: [
+            SliverList.builder(
+              itemCount: rows.length - pivot - 1,
+              findChildIndexCallback: (key) {
+                final i = rowIndex[key];
+                return i != null && i > pivot ? i - pivot - 1 : null;
+              },
+              itemBuilder: (_, index) => rowAt(pivot + 1 + index),
+            ),
+            HistoryAnchor(
+              key: _historyCenter,
+              rowKey: pivot < 0 ? null : keyAt(pivot),
+              keepTop: () =>
+                  !_follow &&
+                  _scroll.positions.length == 1 &&
+                  _scroll.position.pixels >= 0,
+              child: SliverToBoxAdapter(child: pivot < 0 ? null : rowAt(pivot)),
+            ),
+            SliverList.builder(
+              itemCount: pivot < 0 ? 0 : pivot,
+              findChildIndexCallback: (key) {
+                final i = rowIndex[key];
+                return i != null && i < pivot ? pivot - i - 1 : null;
+              },
+              itemBuilder: (_, index) => rowAt(pivot - index - 1),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: controller.olderError != null
+                      ? TextButton.icon(
+                          onPressed: controller.loadingOlder
+                              ? null
+                              : controller.loadOlder,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text(
+                            'Не удалось загрузить историю. Повторить',
+                          ),
+                        )
+                      : controller.loadingOlder
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const SizedBox(height: 4),
+                ),
               ),
             ),
-          ),
-          SliverList.builder(
-            itemCount: split,
-            itemBuilder: (context, index) => rowAt(split - 1 - index),
-          ),
-          SliverList.builder(
-            key: _historyCenter,
-            itemCount: rows.length - split,
-            itemBuilder: (context, index) => rowAt(split + index),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 20)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -819,7 +858,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
-    controller.streamRevision.removeListener(_updated);
     controller.removeListener(_changed);
     _scroll.dispose();
     super.dispose();
