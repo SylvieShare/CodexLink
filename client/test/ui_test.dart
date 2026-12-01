@@ -241,7 +241,8 @@ void main() {
         expect(find.byTooltip('Контекст: нет данных'), findsOneWidget);
         final contextRing = find.byKey(const ValueKey('context-ring'));
         final arc = find.descendant(of: contextRing, matching: find.byType(CircularProgressIndicator));
-        expect(t.getTopLeft(find.text('Контекст')).dy, greaterThan(t.getBottomLeft(arc).dy));
+        expect(arc, findsOneWidget);
+        expect(find.text('Контекст'), findsNothing);
         expect(t.getSize(contextRing).height, greaterThanOrEqualTo(48));
         expect(t.getSize(find.byType(ProjectIcon)), Size.zero);
         expect(find.textContaining('Токены:'), findsNothing);

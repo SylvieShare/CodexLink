@@ -87,24 +87,15 @@ class ContextUsage extends StatelessWidget {
           ));
         }),
       ),
-      icon: ExcludeSemantics(child: Column(
-        mainAxisSize: MainAxisSize.min,
+      icon: ExcludeSemantics(child: SizedBox.square(dimension: 28, child: Stack(
+        alignment: Alignment.center,
         children: [
-          SizedBox.square(dimension: 28, child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(child: CircularProgressIndicator(value: fraction ?? 0, strokeWidth: 2.5,
-                  strokeCap: StrokeCap.round, color: blue, backgroundColor: colors.surfaceContainerHighest)),
-              Padding(padding: const EdgeInsets.all(4), child: FittedBox(fit: BoxFit.scaleDown,
-                child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
-            ],
-          )),
-          const SizedBox(height: 2),
-          Text('Контекст', maxLines: 1, style: TextStyle(
-            fontSize: 10, height: 1.1, color: colors.onSurfaceVariant,
-          )),
+          Positioned.fill(child: CircularProgressIndicator(value: fraction ?? 0, strokeWidth: 2.5,
+              strokeCap: StrokeCap.round, color: blue, backgroundColor: colors.surfaceContainerHighest)),
+          Padding(padding: const EdgeInsets.all(4), child: FittedBox(fit: BoxFit.scaleDown,
+            child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
         ],
-      )),
+      ))),
     );
   }
 }
