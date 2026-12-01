@@ -38,7 +38,7 @@ void main() {
           ),
         ),
       );
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       final active = t.widget<Material>(
         find.byKey(const ValueKey('thread-surface-active')),
       );
@@ -96,48 +96,48 @@ void main() {
       );
       final tile = find.byKey(const ValueKey('thread-open-one'));
       await t.drag(tile, const Offset(150, 0));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls, isEmpty);
       expect(find.text('Архивировать чат'), findsNothing);
       await t.longPress(tile);
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls, isEmpty);
       expect(find.text('Архивировать чат'), findsOneWidget);
       expect(find.text('Закрыть чат'), findsOneWidget);
       await t.tap(find.text('Отмена'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(find.byType(AlertDialog), findsNothing);
       expect(calls, isEmpty);
       await t.longPress(tile);
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       await t.tap(find.text('Архивировать чат'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls, ['archive']);
       await t.longPress(tile);
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       await t.tap(find.text('Закрыть чат'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls, ['archive', 'close']);
       await t.longPress(tile);
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       update(() {
         running = false;
         archived = true;
       });
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(find.text('Закрыть чат'), findsNothing);
       expect(find.text('Архивировать чат'), findsNothing);
       await t.tap(find.text('Восстановить чат'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls, ['archive', 'close', 'restore']);
       await t.longPress(tile);
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       await t.tap(find.text('Переименовать'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       await t.enterText(find.byType(TextField), '  Новое имя  ');
       await t.pump();
       await t.tap(find.text('Сохранить'));
-      await t.pumpAndSettle();
+      await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
       expect(calls.last,'rename:Новое имя');
       update(() => busy = true);
       await t.pump();
@@ -182,7 +182,7 @@ void main() {
     final scroll = t.state<ScrollableState>(find.byType(Scrollable));
     final before = scroll.position.pixels;
     await t.drag(find.byType(ListView), const Offset(0, -150));
-    await t.pumpAndSettle();
+    await t.pump(); await t.pump(const Duration(milliseconds: 350)); await t.pump();
     expect(scroll.position.pixels, greaterThan(before));
 
     expect(actions, 0);

@@ -91,18 +91,30 @@ class TaskNotificationService : Service() {
 
     private fun listen(session: NoticeSession, expected: Int) {
         var retry = 0
+        var useAlternate = false
+        val tls = session.certificate?.let { encoded ->
+            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+            val cert = java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream())
+            val keys = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType()).apply {
+                load(null, null); setCertificateEntry("paired-gateway", cert)
+            }
+            val managers = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()).apply { init(keys) }
+            javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null,managers.trustManagers,null) }.socketFactory
+        }
         while (current(session, expected) && !Thread.currentThread().isInterrupted) {
             var socket: HttpURLConnection? = null
             try {
                 connection = "connecting"
                 val epoch = store.preferences.getString("epoch", null)
-                val endpoint = Uri.parse(session.origin + "/api/notifications/events").buildUpon()
+                val origin = if (useAlternate) session.alternate ?: session.origin else session.origin
+                val endpoint = Uri.parse(origin + "/api/notifications/events").buildUpon()
                 if (epoch != null) endpoint.appendQueryParameter("epoch", epoch)
                     .appendQueryParameter("after", store.preferences.getLong("cursor", 0).toString())
                 socket = URL(endpoint.build().toString()).openConnection() as HttpURLConnection
+                if (tls != null) (socket as javax.net.ssl.HttpsURLConnection).sslSocketFactory = tls
                 transport = socket
                 socket.instanceFollowRedirects = false
-                socket.connectTimeout = 15000
+                socket.connectTimeout = if (session.alternate != null) 3500 else 15000
                 socket.readTimeout = 45000
                 socket.setRequestProperty("Authorization", "Bearer ${session.token}")
                 socket.setRequestProperty("Accept", "text/event-stream")
@@ -169,6 +181,7 @@ class TaskNotificationService : Service() {
                 synchronized(deliveryLock) {
                     if (current(session, expected)) store.preferences.edit().putString("error", reason).apply()
                 }
+                if (session.alternate != null) useAlternate = !useAlternate
             } finally {
                 socket?.disconnect()
                 if (transport === socket) transport = null
@@ -208,7 +221,7 @@ class TaskNotificationService : Service() {
                 else if (!(state == "completed" && visibleThread == thread &&
                         getSystemService(android.os.PowerManager::class.java).isInteractive &&
                         !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)) {
-                    postResult(thread, state, preview, tag, session)
+                    postResult(id, thread, state, preview, tag, session)
                 }
                 seen.add(id)
                 store.preferences.edit().putString("seen", JSONArray(seen.takeLast(256)).toString()).commit()
@@ -233,19 +246,21 @@ class TaskNotificationService : Service() {
         if (sequence < 0) return
         store.preferences.edit().putString("epoch", id.substring(0, split)).putLong("cursor", sequence).commit()
     }
-    private fun postResult(thread: String, state: String, preview: String, tag: String, session: NoticeSession) {
+    private fun postResult(id: String, thread: String, state: String, preview: String, tag: String, session: NoticeSession) {
         if (!manager.areNotificationsEnabled()) throw NotificationsBlocked()
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(TASK_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
             throw NotificationsBlocked()
         val intent = Intent(this, MainActivity::class.java)
             .setAction("dev.codexlink.OPEN_TASK")
-            .setData(Uri.Builder().scheme("codexlink").authority("task").appendPath(session.identity).appendPath(thread).build())
+            .setData(Uri.Builder().scheme("codexlink").authority("task").appendPath(session.identity).appendPath(thread).appendPath(id).build())
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("noticeThread", thread).putExtra("noticeSession", session.identity)
+            .putExtra("noticeTag", tag).putExtra("noticeId", id)
         val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = builder(TASK_CHANNEL).setSmallIcon(R.drawable.ic_task_notification)
             .setContentTitle(when (state) { "question" -> "Требуется ваш ответ"; "failed" -> "Шаг завершился с ошибкой"; else -> "Шаг завершён" })
             .setContentText(preview).setStyle(Notification.BigTextStyle().bigText(preview))
+            .addExtras(android.os.Bundle().apply { putString("noticeId", id) })
             .setContentIntent(pending).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_STATUS)
             .setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL).build()

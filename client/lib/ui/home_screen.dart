@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import '../platform/home_link.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -43,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _settings() {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => SettingsScreen(display: controller.conversation.display),
+      builder: (_) => SettingsScreen(controller: controller),
     ));
   }
 
@@ -516,6 +519,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             id: id,
                             title: title,
                             running: active,
+                            unread: controller.completionBadges.has(id),
                             externalWriter: thread['externalWriter'] == true,
                             closing: thread['closePending'] == true,
                             selected: selected,
@@ -748,6 +752,23 @@ class _ConnectionPageState extends State<ConnectionPage> {
   );
   final _token = TextEditingController();
   bool _visible = false;
+  Future<void> _pairFile() async {
+    try {
+      final picked = await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:const ['json'],
+          dialogTitle:'Файл подключения с компьютера');
+      if(picked.isEmpty || !mounted)return;
+      final size=await picked.first.length();
+      if(size==null || size<1 || size>32768) throw const ApiError('Выберите codexlink-pairing.json с компьютера.');
+      final fields=asMap(jsonDecode(utf8.decode(await picked.first.readAsBytes())));
+      final link=HomeLink.from(fields,Uri.parse(fields['url'] as String).origin);
+      await link.select();
+      await link.save();
+      if(mounted)setState(()=>_address.text=link.home.origin);
+    } catch (error) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -802,6 +823,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                       prefixIcon: Icon(Icons.dns_outlined),
                     ),
                   ),
+                  TextButton.icon(onPressed:_pairFile,icon:const Icon(Icons.verified_user_outlined),label:const Text('Выбрать файл подключения HTTPS')),
                   const SizedBox(height: 16),
                   TextField(
                     controller: _token,

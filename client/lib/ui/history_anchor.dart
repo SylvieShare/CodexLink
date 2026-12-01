@@ -49,3 +49,32 @@ class RenderHistoryAnchor extends RenderProxySliver {
     }
   }
 }
+
+/// Rebase the reverse slivers on the next layout without replacing the viewport.
+class HistoryScrollController extends ScrollController {
+  HistoryScrollController() : super(keepScrollOffset: false);
+
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
+      _HistoryPosition(physics:physics,context:context,oldPosition:oldPosition,keepScrollOffset:false);
+
+  void rebase() {
+    final current = position as _HistoryPosition;
+    current.resetOrigin = true;
+    current.goIdle();
+  }
+}
+
+class _HistoryPosition extends ScrollPositionWithSingleContext {
+  _HistoryPosition({required super.physics, required super.context, super.oldPosition, required super.keepScrollOffset});
+  bool resetOrigin = false;
+
+  @override
+  bool applyViewportDimension(double viewportDimension) {
+    if (resetOrigin) {
+      resetOrigin = false;
+      correctPixels(0);
+    }
+    return super.applyViewportDimension(viewportDimension);
+  }
+}

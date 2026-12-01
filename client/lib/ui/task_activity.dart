@@ -7,10 +7,8 @@ class TaskActivity extends StatelessWidget {
   const TaskActivity({
     super.key,
     required this.controller,
-    required this.connected,
   });
   final ConversationController controller;
-  final bool connected;
   @override
   Widget build(BuildContext context) {
     final waiting = controller.approvals.any(
@@ -18,10 +16,8 @@ class TaskActivity extends StatelessWidget {
           a['method'] != 'item/tool/requestUserInput' ||
           asMap(a['params'])['isBlocking'] != false,
     );
-    final active = connected && controller.activeTurnId != null && !waiting;
-    final label = !connected
-        ? 'Нет связи · Синхронизация'
-        : controller.sending
+    final active = controller.activeTurnId != null && !waiting;
+    final label = controller.sending
         ? 'Отправка'
         : waiting
         ? 'Ожидает ответа или разрешения'

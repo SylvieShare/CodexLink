@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/api_client.dart';
 import '../data/conversation_controller.dart';
 import 'file_preview.dart';
+import 'markdown_image_run.dart';
 
 /// Render raw protocol text with the same Markdown rules during and after a turn.
 /// Coalesce streamed changes so several deltas can share one parse and layout.
@@ -74,6 +75,8 @@ class _AssistantMarkdownState extends State<AssistantMarkdown> {
     }
     return MarkdownBody(
       data: _visible,
+      blockSyntaxes:const [ImageRunSyntax()],
+      builders:{'image-run':ImageParagraphBuilder(widget.controller,widget.onError)},
       selectable: true,
       styleSheet: _style,
       imageBuilder: (uri, title, alt) => ConversationImage(

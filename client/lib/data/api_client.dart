@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../platform/transport.dart' as transport;
+import '../platform/home_link.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 JsonMap asMap(dynamic value) =>
@@ -45,6 +46,14 @@ class ApiClient {
     token = secret;
   }
 
+  HomeLink? get homeLink {
+    final link=HomeLink.paired;
+    return link!=null && link.matches(base) ? link : null;
+  }
+  String get storageOrigin => homeLink?.storageOrigin ?? base.origin;
+  Uri get activeEndpoint => homeLink?.active ?? base;
+  Future<void> chooseRoute() async { await homeLink?.select(); }
+
   Uri uri(String path, [Map<String, String>? query]) =>
       base.replace(path: path, queryParameters: query);
   Map<String, String> get headers => {
@@ -58,7 +67,7 @@ class ApiClient {
     JsonMap? body,
     Map<String, String>? query,
   }) async {
-    final request = http.Request(method, uri(path, query))
+    final request = http.Request(method, transport.gatewayRoute(uri(path, query)))
       ..headers.addAll(headers);
     if (body != null || method == 'POST' || method == 'PUT') {
       request.body = jsonEncode(body ?? {});
@@ -70,7 +79,7 @@ class ApiClient {
   }
 
   Future<void> saveAppearance(String projectId, {String? color, Uint8List? image, bool resetIcon = false}) async {
-    final request = http.MultipartRequest('POST', uri('/api/projects/${Uri.encodeComponent(projectId)}/appearance'));
+    final request = http.MultipartRequest('POST', transport.gatewayRoute(uri('/api/projects/${Uri.encodeComponent(projectId)}/appearance')));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (color != null) request.fields['color'] = color;
     if (resetIcon) request.fields['resetIcon'] = 'true';
@@ -107,12 +116,27 @@ class ApiClient {
     await transport.saveToken(secret);
   }
 
+  Future<http.StreamedResponse> openPackage(Uri source,Future<void> abort) {
+    final endpoint = switch (source.pathSegments) {
+      ['api', 'attachments', final id] || ['api', 'threads', final id, 'file'] =>
+        id.isNotEmpty && !id.contains('/') && !id.contains('\\'),
+      _ => false,
+    };
+    if (!source.hasAuthority || source.userInfo.isNotEmpty ||
+        !{'http','https'}.contains(source.scheme) || source.origin != base.origin || !endpoint) {
+      throw const ApiError('Можно установить только APK из вложений или рабочей папки чата.');
+    }
+    final r=http.AbortableRequest('GET',transport.gatewayRoute(source),abortTrigger:abort)..followRedirects=false;
+    if(token!=null)r.headers['Authorization']='Bearer $token';
+    return _client.send(r).timeout(const Duration(seconds:30));
+  }
+
   Future<http.StreamedResponse> openImage(Uri source, {required bool local, required Future<void> abort}) {
     if (!{'https','http'}.contains(source.scheme) || source.host.isEmpty ||
         (local && source.origin != base.origin)) {
       throw const ApiError('Недопустимый адрес изображения.');
     }
-    final request = http.AbortableRequest('GET', source, abortTrigger: abort);
+    final request = http.AbortableRequest('GET', local ? transport.gatewayRoute(source) : source, abortTrigger: abort);
     if (local) {
       request.followRedirects = false;
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -122,7 +146,7 @@ class ApiClient {
 
   Future<http.Response> getFile(Uri uri) async {
     if (uri.origin != base.origin) throw const ApiError('Адрес файла должен принадлежать подключённому шлюзу.');
-    final response = await _client.get(uri, headers: headers);
+    final response = await _client.get(transport.gatewayRoute(uri), headers: headers);
     if (response.statusCode >= 400) decode(response);
     return response;
   }
@@ -133,7 +157,7 @@ class ApiClient {
       'after': '$after',
     });
     return transport.openSocket(
-      endpoint.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws'),
+      transport.gatewayRoute(endpoint).replace(scheme: base.scheme == 'https' ? 'wss' : 'ws'),
       token,
     );
   }

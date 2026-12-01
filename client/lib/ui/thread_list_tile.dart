@@ -13,6 +13,7 @@ class ThreadListTile extends StatefulWidget {
     required this.onArchive,
     required this.onClose,
     this.externalWriter = false,
+    this.unread = false,
     this.archived = false,
     this.busy = false,
     this.closing = false,
@@ -25,6 +26,7 @@ class ThreadListTile extends StatefulWidget {
   final bool selected;
 
   final bool externalWriter;
+  final bool unread;
   final bool archived;
   final bool busy;
   final bool closing;
@@ -161,47 +163,31 @@ class _ThreadListTileState extends State<ThreadListTile> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           minTileHeight: 48,
           dense: true,
-          trailing: widget.busy || widget.externalWriter
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.busy)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 4),
-                        child: SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    if (widget.externalWriter)
-                      Semantics(
-                        label: 'Чатом управляет другой клиент',
-                        child: Tooltip(
-                          excludeFromSemantics: true,
-                          message: 'Чатом управляет другой клиент',
-                          child: CustomPaint(
-                            size: const Size.square(22),
-                            painter: _ClientLockPainter(
-                              theme.brightness == Brightness.dark
-                                  ? Colors.amber.shade300
-                                  : Colors.amber.shade900,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                )
-              : null,
-          title: Text(
-            widget.title.replaceAll('\n', ' '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              color: widget.running ? runningColor : colors.onSurface,
-              fontWeight: widget.running ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
+          title: Row(children:[
+            SizedBox(width:26, height:26, child: Stack(alignment:Alignment.center,children:[
+              if (widget.running || widget.busy)
+                SizedBox.square(dimension:17,child:CircularProgressIndicator(
+                  key:ValueKey('thread-progress-${widget.id}'),strokeWidth:2,
+                  value:MediaQuery.disableAnimationsOf(context) ? .7 : null,
+                  color:widget.running ? runningColor : colors.primary,
+                  semanticsLabel:widget.running ? 'В работе' : 'Обработка')),
+              if (!widget.running && !widget.busy && widget.unread)
+                Tooltip(message:'Новый результат',child:Icon(Icons.task_alt_rounded,
+                    key:ValueKey('thread-unread-${widget.id}'),size:20,color:colors.primary)),
+              if (widget.externalWriter)
+                Align(alignment:widget.running || widget.busy || widget.unread ? Alignment.bottomRight : Alignment.center,
+                  child:Semantics(label:'Чатом управляет другой клиент',child:Tooltip(
+                    excludeFromSemantics:true, message:'Чатом управляет другой клиент',
+                    child: widget.running || widget.busy || widget.unread
+                      ? Icon(Icons.lock_rounded,size:12,color:Colors.amber.shade700)
+                      : CustomPaint(size:const Size.square(22),painter:_ClientLockPainter(
+                          theme.brightness==Brightness.dark ? Colors.amber.shade300 : Colors.amber.shade900))))),
+            ])),
+            const SizedBox(width:8),
+            Expanded(child:Text(widget.title.replaceAll('\n',' '),maxLines:2,overflow:TextOverflow.ellipsis,
+              style:TextStyle(fontSize:14,color:widget.running ? runningColor : colors.onSurface,
+                  fontWeight: widget.running || widget.unread ? FontWeight.w600 : FontWeight.normal))),
+          ]),
           onLongPress: widget.busy ? null : _showActions,
           onTap: widget.busy ? null : widget.onOpen,
         ),

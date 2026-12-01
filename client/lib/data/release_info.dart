@@ -5,7 +5,7 @@ import 'api_client.dart';
 const releaseRepository = 'SylvieShare/CodexLink';
 const compiledClientVersion = String.fromEnvironment(
   'CODEXLINK_VERSION',
-  defaultValue: '0.2.4',
+  defaultValue: '0.2.5',
 );
 const serverTargets = {
   'linux-x64': 'Linux x64',

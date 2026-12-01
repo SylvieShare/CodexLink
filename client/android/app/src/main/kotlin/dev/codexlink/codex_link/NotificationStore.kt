@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal data class NoticeSession(val origin: String, val token: String, val identity: String)
+internal data class NoticeSession(val origin: String, val token: String, val identity: String, val alternate: String? = null, val certificate: String? = null)
 
 /** The service can restart without a Flutter engine; its credential stays encrypted at rest. */
 internal class NotificationStore(context: Context) {
@@ -27,17 +27,18 @@ internal class NotificationStore(context: Context) {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    fun save(origin: String, token: String): Boolean {
+    fun save(origin: String, token: String, storageOrigin: String, alternate: String?, certificate: String?): Boolean {
         val identity = MessageDigest.getInstance("SHA-256")
-            .digest("$origin\n$token".toByteArray()).joinToString("") { "%02x".format(it) }
-        if (preferences.getString("identity", null) == identity && read() != null) return false
+            .digest("$storageOrigin\n$token".toByteArray()).joinToString("") { "%02x".format(it) }
+        val same = preferences.getString("identity", null) == identity
+        if (same && read()==NoticeSession(origin,token,identity,alternate,certificate)) return false
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val content = JSONObject().put("origin", origin).put("token", token).toString()
+        val content = JSONObject().put("origin", origin).put("token", token).put("alternate",alternate).put("certificate",certificate).toString()
         val encrypted = cipher.doFinal(content.toByteArray())
-        preferences.edit().clear().putString("identity", identity)
+        preferences.edit().apply { if (!same) clear() }.putString("identity", identity)
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("secret", Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit()
-        return true
+        return !same
     }
     fun read(): NoticeSession? {
         val secret = preferences.getString("secret", null) ?: return null
@@ -47,7 +48,7 @@ internal class NotificationStore(context: Context) {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
         }
         val data = JSONObject(String(cipher.doFinal(Base64.decode(secret, Base64.NO_WRAP))))
-        return NoticeSession(data.getString("origin"), data.getString("token"), identity)
+        return NoticeSession(data.getString("origin"), data.getString("token"), identity, data.optString("alternate").takeIf { it.isNotEmpty() }, data.optString("certificate").takeIf { it.isNotEmpty() })
     }
     fun clear() { preferences.edit().clear().commit() }
 }

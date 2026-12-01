@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'home_link.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,18 +8,20 @@ import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-http.Client createClient() => http.Client();
+http.Client createClient() => GatewayHttpClient();
+Uri gatewayRoute(Uri uri) => HomeLink.paired?.route(uri) ?? uri;
 
 WebSocketChannel openSocket(Uri uri, String? token) =>
     IOWebSocketChannel.connect(
       uri,
       headers: {'Authorization': 'Bearer $token'},
+      customClient: HomeLink.paired?.matches(uri.replace(scheme:uri.scheme=='wss'?'https':'http'))==true ? HomeLink.paired!.create() : null,
       connectTimeout: const Duration(seconds: 15),
       pingInterval: const Duration(seconds: 20),
     );
 
 const _secure = FlutterSecureStorage();
-Future<String?> loadToken() => _secure.read(key: 'access_token');
+Future<String?> loadToken() async { await HomeLink.restore();return _secure.read(key: 'access_token'); }
 Future<void> saveToken(String? token) => token == null
     ? _secure.delete(key: 'access_token')
     : _secure.write(key: 'access_token', value: token);
@@ -33,9 +36,9 @@ Future<http.Response> uploadFile({
   required void Function(double) progress,
   required Future<void> cancel,
 }) async {
-  final client = http.Client();
+  final client = createClient();
   final request =
-      http.AbortableStreamedRequest('POST', uri, abortTrigger: cancel)
+      http.AbortableStreamedRequest('POST', gatewayRoute(uri), abortTrigger: cancel)
         ..contentLength = size
         ..headers.addAll({
           'Authorization': 'Bearer $token',
@@ -70,10 +73,10 @@ Future<http.Response> uploadFile({
 }
 
 Future<void> downloadFile(Uri uri, String? token, String name) async {
-  final client = http.Client();
+  final client = createClient();
   try {
     final response = await client.get(
-      uri,
+      gatewayRoute(uri),
       headers: {'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {

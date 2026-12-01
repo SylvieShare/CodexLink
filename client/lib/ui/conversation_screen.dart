@@ -17,6 +17,7 @@ import 'composer_status_bar.dart';
 import 'file_preview.dart';
 import 'assistant_markdown.dart';
 import 'history_anchor.dart';
+import 'image_run.dart';
 import 'composer_commands.dart';
 import 'task_activity.dart';
 import 'usage_panels.dart';
@@ -42,13 +43,12 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   bool _checkingControl = false;
   bool _routeVisible = false;
   bool _resumed = true;
-  final _scroll = ScrollController(keepScrollOffset: false);
+  final _scroll = HistoryScrollController();
   bool _goalBusy = false;
   final Key _historyCenter = UniqueKey();
   final _expandedActionIds = <String>{};
   String? _readingPivotId;
   String? _latestVisibleId;
-  int _viewportEpoch = 0;
   bool _follow = true;
   String? _lastThread;
   ConversationController get controller => widget.appController.conversation;
@@ -147,7 +147,9 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
     setState(() {
       _follow = true;
       _readingPivotId = null;
-      _viewportEpoch++;
+      if (_scroll.hasClients && _scroll.position.pixels.abs() > 0.1) {
+        _scroll.rebase();
+      }
     });
   }
 
@@ -254,7 +256,11 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                           Tooltip(
                             message: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
                             child: Semantics(label: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
-                              child: Container(width: 8, height: 8, decoration: BoxDecoration(
+                              child: AnimatedContainer(
+                              key: const ValueKey('chat-connection-dot'),
+                              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+                              curve: Curves.easeInOut,
+                              width: 8, height: 8, decoration: BoxDecoration(
                                 shape: BoxShape.circle, color: controller.externalWriter ? Colors.amber : switch(widget.appController.connection) {
                                   app.ConnectionState.connected => const Color(0xff389b70),
                                   app.ConnectionState.connecting || app.ConnectionState.syncing => Colors.amber,
@@ -304,19 +310,6 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                 child: Text(controller.controlReason ?? 'Восстанавливаем управление чатом…',
                     style: Theme.of(context).textTheme.bodySmall),
               ),
-            if (!widget.appController.usable)
-              MaterialBanner(
-                content: Text(
-                  '${widget.appController.connectionLabel}. Отправленная задача продолжит работу на компьютере.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: widget.appController.foreground,
-                    child: const Text('Подключиться снова'),
-                  ),
-                ],
-              ),
-            if (controller.loading) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, bodyConstraints) => Column(
@@ -338,7 +331,9 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                 ),
                               ),
                             ),
-                          _messageList(),
+                          _messageList(bodyConstraints.maxWidth),
+                          if (controller.loading && controller.items.isEmpty)
+                            const Positioned(top:0,left:0,right:0,child:LinearProgressIndicator(minHeight: 2)),
                           if (!_follow)
                             Positioned(
                               right: 24,
@@ -493,8 +488,6 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                           children: [
                                             TaskActivity(
                                               controller: controller,
-                                              connected:
-                                                  widget.appController.usable,
                                             ),
                                             if (controller.goal != null &&
                                                 controller.goal?['status'] !=
@@ -544,46 +537,51 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         'contextCompaction',
       }.contains(item.type);
 
-  Widget _messageList() {
+  Widget _messageList(double width) {
     final items = <ConversationItem>[];
-    final standaloneMedia = <int>{};
-    var boundary = -1;
+    final pictures = <int,JsonMap>{};
+    final identities = <String>[];
+    void add(ConversationItem item,String id,[JsonMap? media]) {
+      if(media!=null) pictures[items.length]=media;
+      items.add(item);
+      identities.add(id);
+    }
     for (final item in controller.items) {
       if (controller.display.shows(item.type)) {
-        if (item.id == _readingPivotId) boundary = items.length;
-        items.add(item);
+        final picture = item.type=='imageGeneration' || item.type=='imageView' ? asMap(item.data['media']) : null;
+        add(item,item.id, picture!=null && picture.isNotEmpty ? picture : null);
       }
-      if (_mediaFor(item).isNotEmpty) {
-        if ('media-${item.id}' == _readingPivotId) boundary = items.length;
-        standaloneMedia.add(items.length);
-        items.add(item);
+      for(final (i,media) in _mediaFor(item).indexed) {
+        add(item,'media-${item.id}-$i',media);
       }
     }
-    _latestVisibleId = items.isEmpty ? null : standaloneMedia.contains(items.length - 1)
-        ? 'media-${items.last.id}' : items.last.id;
-    final rows = <({int start, int end, bool header})>[];
+    final boundary = identities.indexOf(_readingPivotId ?? '');
+    _latestVisibleId = identities.lastOrNull;
+    final rows = <({int start, int end, bool header, int columns})>[];
+    final available = width.clamp(0,900).toDouble()-48;
     for (var start = 0; start < items.length;) {
       var end = start + 1;
-      if (!standaloneMedia.contains(start) && _isAction(items[start])) {
-        while (end < items.length &&
-            items[end].turnId == items[start].turnId &&
-            !standaloneMedia.contains(end) && _isAction(items[end])) {
-          end++;
+      if (pictures.containsKey(start)) {
+        while(end<items.length && pictures.containsKey(end) && items[end].turnId==items[start].turnId) {end++;}
+        final columns=ImageRun.capacity(available,end-start);
+        for(var i=start;i<end;i+=columns) {
+          rows.add((start:i,end:(i+columns).clamp(i,end),header:false,columns:columns));
         }
-      }
-      if (end - start == 1) {
-        rows.add((start: start, end: end, header: false));
       } else {
-        rows.add((start: start, end: end, header: true));
-        if (items
-            .getRange(start, end)
-            .any((item) => _expandedActionIds.contains(item.id))) {
-          for (var i = start; i < end; i++) {
-            rows.add((start: i, end: i + 1, header: false));
+        if (_isAction(items[start])) {
+          while (end < items.length && items[end].turnId == items[start].turnId &&
+              !pictures.containsKey(end) && _isAction(items[end])) {end++;}
+        }
+        if (end-start == 1) {
+          rows.add((start:start,end:end,header:false,columns:0));
+        } else {
+          rows.add((start:start,end:end,header:true,columns:0));
+          if (items.getRange(start,end).any((item) => _expandedActionIds.contains(item.id))) {
+            for(var i=start;i<end;i++) {rows.add((start:i,end:i+1,header:false,columns:0));}
           }
         }
       }
-      start = end;
+      start=end;
     }
     // While reading older messages, append newer rows on the other side of a
     // fixed sliver origin. Older history can also grow without moving this origin.
@@ -592,7 +590,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         : rows.lastIndexWhere((r) => r.start <= boundary && r.end > boundary);
     Key keyAt(int i) {
       final row = rows[i];
-      if (standaloneMedia.contains(row.start)) return ValueKey('media-${items[row.start].id}');
+      if (row.columns>0) return ValueKey('gallery-${identities[row.start]}');
       if (!row.header) return ValueKey(items[row.start].id);
       final anchor = boundary >= row.start && boundary < row.end
           ? boundary
@@ -603,12 +601,13 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
     final rowIndex = {for (var i = 0; i < rows.length; i++) keyAt(i): i};
     Widget rowAt(int index) {
       final row = rows[index];
-      if (standaloneMedia.contains(row.start)) {
-        return Padding(key:keyAt(index), padding:const EdgeInsets.symmetric(horizontal:24,vertical:8),
-          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            for(final media in _mediaFor(items[row.start]))
-              MediaPreview(controller:controller,media:media,onError:widget.appController.reportError),
-          ]));
+      if (row.columns>0) {
+        return Center(key:keyAt(index),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:900),
+          child:Padding(padding:const EdgeInsets.symmetric(horizontal:24,vertical:4),child:
+            Align(alignment:Alignment.topLeft,child:ImageRun(columns:row.columns,images:[
+              for(var i=row.start;i<row.end;i++) MediaPreview(key:ValueKey(identities[i]),controller:controller,
+                media:pictures[i]!,onError:widget.appController.reportError),
+            ])))));
       }
       if (!row.header) return _message(items[row.start]);
       final actions = items.getRange(row.start, row.end);
@@ -654,7 +653,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
     }
 
     return KeyedSubtree(
-      key: ValueKey((controller.threadId, _viewportEpoch)),
+      key: ValueKey(controller.threadId),
       child: NotificationListener<OverscrollNotification>(
         onNotification: (event) {
           if (event.depth == 0 && event.overscroll > 0) _loadOlderNearStart();
@@ -886,7 +885,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text('${compactNumber(file['size'] as num?)} Б'),
-                  onTap: () => _perform(() => controller.download(file)),
+                  onTap: () => _perform(() => openAttachment(context, controller, file)),
                   trailing: IconButton(
                     tooltip: 'Удалить вложение',
                     icon: const Icon(Icons.delete_outline),
@@ -1466,18 +1465,20 @@ class MessageTile extends StatelessWidget {
       final colors = Theme.of(context).colorScheme;
       if (item.type == 'userMessage') {
         final replies = QuestionReply.fromContent(item.data['content']);
-        final texts = <String>[];
+        final parts = <({String? text, Widget? image, String? path})>[];
+        void addText(String text) => parts.add((text:text,image:null,path:null));
+        void addImage(Widget image,[String? path]) => parts.add((text:null,image:image,path:path));
         final files = <JsonMap>[];
-        final nativePictures = <JsonMap>[];
-        final localPaths = <String>[];
         final references = <JsonMap>[];
         for (final part in asMaps(item.data['content'])) {
           if (asMap(part['media']).isNotEmpty) {
-            nativePictures.add(asMap(part['media']));
+            addImage(MediaPreview(controller:controller,media:asMap(part['media']),onError:onError));
             continue;
           }
           if (part['type'] == 'localImage' && part['path'] is String) {
-            localPaths.add(part['path'] as String);
+            final path=part['path'] as String;
+            addImage(ConversationImage(controller:controller,source:Uri.file(path, windows: RegExp(r'^[a-zA-Z]:').hasMatch(path)),
+                name:path.replaceAll('\\','/').split('/').last, onError:onError),path);
             continue;
           }
           if (part['type'] == 'skill') {
@@ -1489,7 +1490,7 @@ class MessageTile extends StatelessWidget {
               ? part['text'] as String? ?? ''
               : replies.map((reply) => reply.displayText).join('\n\n');
           if (replies.isNotEmpty) {
-            texts.add(text);
+            addText(text);
             continue;
           }
           if (text.contains('<codexlink_files>')) {
@@ -1506,7 +1507,7 @@ class MessageTile extends StatelessWidget {
                 ),
               );
             } on FormatException {
-              texts.add(text);
+              addText(text);
             }
           } else if (text.contains('<codexlink_attachments>')) {
             final raw = text
@@ -1515,14 +1516,42 @@ class MessageTile extends StatelessWidget {
                 .split('</codexlink_attachments>')
                 .first;
             try {
-              files.addAll(asMaps(jsonDecode(raw)));
+              for(final file in asMaps(jsonDecode(raw))) {
+                files.add(file);
+                if(file['isImage']==true) {
+                  addImage(AttachmentPreview(controller:controller,
+                    id:file['attachmentId'] as String,name:file['name'] as String));
+                }
+              }
             } on FormatException {
-              texts.add(text);
+              addText(text);
             }
           } else {
-            texts.add(text);
+            addText(text);
           }
         }
+        final body=<Widget>[];
+        final run=<Widget>[];
+        final textRun=<String>[];
+        void flushImages() {
+          if(run.isEmpty)return;
+          body.add(ImageRun(images:List.of(run)));
+          run.clear();
+        }
+        void flushText() {
+          if(textRun.isEmpty)return;
+          body.add(SelectableText(textRun.join('\n\n'),style:const TextStyle(fontSize:15,height:1.6)));
+          textRun.clear();
+        }
+        for(final part in parts) {
+          if(part.image!=null) {
+            if(part.path!=null && files.any((f)=>f['path']==part.path)) continue;
+            flushText();run.add(part.image!);
+          } else if(part.text?.trim().isNotEmpty==true) {
+            flushImages();textRun.add(part.text!);
+          }
+        }
+        flushText();flushImages();
         return Align(
           alignment: Alignment.centerRight,
           child: Container(
@@ -1560,34 +1589,7 @@ class MessageTile extends StatelessWidget {
                         ),
                     ],
                   ),
-                if (texts.isNotEmpty)
-                  SelectableText(
-                    texts.join('\n\n'),
-                    style: const TextStyle(fontSize: 15, height: 1.6),
-                  ),
-                for (final picture in nativePictures)
-                  MediaPreview(controller:controller,media:picture,onError:onError),
-                for (final path in localPaths)
-                  if (!files.any((file) => file['path'] == path))
-                    ConversationImage(controller:controller,source:Uri.file(path, windows: RegExp(r'^[a-zA-Z]:').hasMatch(path)),
-                        name:path.replaceAll('\\','/').split('/').last, onError:onError),
-                if (files.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final file in files)
-                        if (file['isImage'] == true)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: AttachmentPreview(
-                              controller: controller,
-                              id: file['attachmentId'] as String,
-                              name: file['name'] as String,
-                            ),
-                          ),
-                    ],
-                  ),
+                ...body,
                 if (files.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -1604,7 +1606,7 @@ class MessageTile extends StatelessWidget {
                               ),
                               onPressed: () async {
                                 try {
-                                  await controller.download({
+                                  await openAttachment(context, controller, {
                                     'id': file['attachmentId'],
                                     'name': file['name'],
                                   });
@@ -1650,11 +1652,6 @@ class MessageTile extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              item.type == 'imageGeneration' ? 'Создать изображение' : 'Открыть изображение',
-              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 8),
             if (media.isNotEmpty)
               MediaPreview(
                 controller: controller,

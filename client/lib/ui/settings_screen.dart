@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../data/chat_display_preferences.dart';
+import '../data/app_controller.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.display});
-  final ChatDisplayPreferences display;
+  const SettingsScreen({super.key, required this.controller});
+  final AppController controller;
+  ChatDisplayPreferences get display => controller.conversation.display;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -47,6 +49,18 @@ class SettingsScreen extends StatelessWidget {
                   }
                 },
               ),
+            const Divider(),
+            Padding(padding:const EdgeInsets.fromLTRB(18,8,18,4),child:Text('Подключение',style:Theme.of(context).textTheme.titleMedium)),
+            ListenableBuilder(listenable:controller,builder:(context,_)=>ListTile(
+              title:Text(controller.api.homeLink==null?'Подключить защищённый Wi-Fi':'Проверить защищённое соединение'),
+              subtitle:Text(controller.api.activeEndpoint.origin),
+              leading:const Icon(Icons.wifi_lock_outlined),
+              onTap:()async{
+                final snackbar=ScaffoldMessenger.of(context);
+                try {await controller.connectHomeHttps();snackbar.showSnackBar(SnackBar(content:Text('Подключено: ${controller.api.activeEndpoint.origin}')));}
+                catch(error){snackbar.showSnackBar(SnackBar(content:Text('$error')));}
+              },
+            )),
           ],
         ),
       ),

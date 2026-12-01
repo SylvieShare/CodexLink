@@ -363,10 +363,12 @@ void main() {
     chat.notifyListeners();
     await t.pumpAndSettle();
     expect(t.getTopLeft(tail).dy, closeTo(before, 1));
+    final viewport=t.state<ScrollableState>(find.descendant(of:list,matching:find.byType(Scrollable)).first);
     await t.tap(find.text('К последнему сообщению'));
     await t.pump();
     expect(position().extentBefore, 0);
     expect(t.getBottomLeft(find.byKey(const ValueKey('new'))).dy, closeTo(t.getBottomLeft(list).dy, 1));
+    expect(t.state<ScrollableState>(find.descendant(of:list,matching:find.byType(Scrollable)).first),same(viewport));
 
     chat.threadId = 'second';
     chat.items..clear()..addAll(List.generate(45, (i)=>message('second-$i', 3)));

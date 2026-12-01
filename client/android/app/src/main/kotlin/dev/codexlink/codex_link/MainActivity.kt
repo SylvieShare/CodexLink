@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private val visibilityOwner = Any()
     private var visibleThread: String? = null
+    private var packagePermission: MethodChannel.Result? = null
     private var resumed = false
     private var pendingThread: String? = null
 
@@ -30,6 +31,36 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 val info = packageManager.getPackageInfo(packageName, 0)
                 result.success(mapOf("version" to info.versionName, "supportedAbis" to Build.SUPPORTED_ABIS.toList()))
+            }
+        }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "codexlink/packages").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "allowSource" -> if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) result.success(true)
+                        else if (packagePermission != null) result.error("busy","Ожидаем разрешения Android.",null)
+                        else {
+                            packagePermission = result
+                            startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")), 740)
+                        }
+                    "openInstaller" -> {
+                        val root = java.io.File(cacheDir, "codexlink-apk").canonicalFile
+                        val file = java.io.File(call.argument<String>("path")!!).canonicalFile
+                        require(file.parentFile == root && file.isFile && file.name.endsWith(".apk"))
+                        @Suppress("DEPRECATION")
+                        require(packageManager.getPackageArchiveInfo(file.path,0) != null)
+                        val uri = androidx.core.content.FileProvider.getUriForFile(this,"$packageName.packages",file)
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply {
+                                clipData = android.content.ClipData.newRawUri("APK",uri)
+                            })
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (_:Exception) {
+                if(call.method=="allowSource") packagePermission=null
+                result.error("package_install","Не удалось открыть установщик. Проверьте APK и разрешения.",null)
             }
         }
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "codexlink/task_notifications")
@@ -44,13 +75,18 @@ class MainActivity : FlutterActivity() {
                             require(uri.scheme in listOf("http", "https") && uri.host != null &&
                                 uri.userInfo == null && uri.query == null && uri.fragment == null &&
                                 (uri.path.isNullOrEmpty() || uri.path == "/") && token.isNotBlank())
-                            val changed = store.save(origin, token)
+                            val previous=store.read()
+                            val alternate=call.argument<String>("alternate")
+                            val cert=call.argument<String>("certificate")
+                            if(cert!=null) require(uri.scheme=="https" && cert.length<=24000)
+                            if(alternate!=null) require(cert!=null && Uri.parse(alternate).scheme=="https")
+                            val changed = store.save(origin, token, call.argument<String>("storageOrigin") ?: origin, alternate, cert)
                             if (changed) { cancelPermission(); stopNotifications(); pendingThread = null; visibleThread = null; publishVisibility() }
                             store.preferences.edit().putBoolean("supported", call.argument<Boolean>("supported") == true).apply()
                             if (!store.preferences.getBoolean("supported", false)) {
                                 store.preferences.edit().putBoolean("enabled", false).apply()
                                 stopNotifications()
-                            } else startIfEnabled()
+                            } else startIfEnabled(reconnect = previous?.origin != origin || previous?.alternate != alternate || previous?.certificate != cert)
                             acceptIntent(intent)
                             result.success(status())
                         }
@@ -151,8 +187,22 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); acceptIntent(intent) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent) }
     private fun acceptIntent(intent: Intent?) {
-        if (intent?.getStringExtra("noticeSession") != store.preferences.getString("identity", null)) return
-        val thread = intent?.getStringExtra("noticeThread") ?: return
+        if (intent?.action != "dev.codexlink.OPEN_TASK") return
+        val session = store.preferences.getString("identity", null) ?: return
+        if (intent.getStringExtra("noticeSession") != session) return
+        val thread = intent.getStringExtra("noticeThread") ?: return
+        val tag = intent.getStringExtra("noticeTag")
+        val id = intent.getStringExtra("noticeId")
+        if (id != null && tag != null && (tag == "task:$thread" || tag.startsWith("question:$thread:"))) {
+            synchronized(TaskNotificationService.deliveryLock) {
+                val manager = getSystemService(NotificationManager::class.java)
+                // A newer completion may already have reused this thread's tray entry.
+                if (manager.activeNotifications.any { it.tag == tag && it.id == 0 &&
+                        it.notification.extras.getString("noticeId") == id }) {
+                    manager.cancel(tag, 0)
+                }
+            }
+        }
         pendingThread = thread
         intent.removeExtra("noticeThread")
         if (::channel.isInitialized) channel.invokeMethod("openThread", thread)
@@ -168,7 +218,16 @@ class MainActivity : FlutterActivity() {
         catch (_: Exception) { permissionResult?.error("notifications_unavailable", "Не удалось запустить фоновые уведомления", null) }
         permissionResult = null
     }
+    @Deprecated("Handled for the external Android settings activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode == 740) {
+            packagePermission?.success(Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())
+            packagePermission=null
+        }
+    }
     override fun onDestroy() {
+        packagePermission?.error("cancelled","Разрешение не подтверждено.",null); packagePermission=null
         TaskNotificationService.updateVisibleThread(visibilityOwner, null)
         permissionResult?.error("cancelled", "Разрешение на уведомления не получено", null); permissionResult = null
         super.onDestroy()

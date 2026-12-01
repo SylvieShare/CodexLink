@@ -10,9 +10,11 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'image_dimensions.dart';
 
 class ChatImageData {
-  ChatImageData(this.file, this.memory, this.svg);
+  ChatImageData(this.file, this.memory, this.svg, {this.dimensions});
+  final Size? dimensions;
   final File? file;
   final Uint8List? memory;
   final bool svg;
@@ -47,13 +49,61 @@ class ChatImageCache {
   Future<void> _trimWork = Future.value();
 
   String _hash(String text) => sha256.convert(utf8.encode(text)).toString();
-  String get scope => _hash('${api.base.origin}\u0000${api.token ?? ''}');
+  String get scope => _hash('${api.storageOrigin}\u0000${api.token ?? ''}');
   String _group(String account, String id) =>
       '$account/${base64Url.encode(utf8.encode(id)).replaceAll('=', '')}';
   Future<Directory>? _root;
   Future<Directory> _folder(String relative) async => Directory(
     '${(await (_root ??= directory())).path}/codexlink-images/$relative',
   );
+
+  final _known = <String, Map<String, ChatImageData>>{};
+  final _indexed = <String, Future<void>>{};
+  static final _filename = RegExp(r'^([0-9a-f]{64})\.(\d+)x(\d+)\.(img|svg)$');
+
+  String _name(Uri uri, bool local) => _hash('${local ? 'gateway' : 'remote'}:$uri');
+
+  ChatImageData? known(String thread, Uri uri, {required bool local}) =>
+      _known[_group(scope,thread)]?[_name(uri,local)];
+
+  Future<void> prepare(String thread) {
+    final group = _group(scope, thread);
+    return _indexed[group] ??= _index(group, _known.putIfAbsent(group, () => {}));
+  }
+
+  Future<void> _index(String group, Map<String, ChatImageData> entries) async {
+    try {
+      final folder = await _folder(group);
+      if (!await folder.exists()) return;
+      await for (final entity in folder.list(followLinks:false)) {
+        if (entity is! File) continue;
+        final m = _filename.firstMatch(entity.uri.pathSegments.last);
+        if (m == null) continue;
+        final width = double.tryParse(m[2]!);
+        final height = double.tryParse(m[3]!);
+        if (width == null || height == null || width <= 0 || height <= 0 || !width.isFinite || !height.isFinite) continue;
+        entries.putIfAbsent(m[1]!, () => ChatImageData(entity, null, m[4] == 'svg', dimensions: Size(width,height)));
+      }
+    } on FileSystemException {
+      // Android can reclaim a cache directory independently of the app.
+    } on MissingPluginException {
+      // The image can still be displayed on platforms without a disk cache.
+    }
+  }
+
+  ChatImageData _remember(String group, String name, ChatImageData image) {
+    if (image.dimensions != null) {
+      // Archived images retain only a small in-memory geometry hint, never their bytes.
+      (_known[group] ??= {})[name] = image.memory == null ? image :
+        ChatImageData(null,null,image.svg, dimensions:image.dimensions);
+    }
+    return image;
+  }
+
+  String _leaf(String name, bool svg, Size? size) {
+    final geometry = size == null ? '' : '.${size.width.round()}x${size.height.round()}';
+    return '$name$geometry.${svg ? 'svg' : 'img'}';
+  }
 
   Future<T> _withSlot<T>(Future<T> Function() work) async {
     if (_active >= 3) {
@@ -82,7 +132,7 @@ class ChatImageCache {
   }) {
     final account = scope;
     final group = _group(account, thread);
-    final name = _hash('${local ? 'gateway' : 'remote'}:$uri');
+    final name = _name(uri,local);
     final key = '$group/$name/$persist';
     final existing = _pending[key];
     if (existing != null && !existing.abort.isCompleted) return existing.result;
@@ -105,8 +155,13 @@ class ChatImageCache {
           Directory? folder;
           if (persist) {
             folder = await _folder(group);
-            for (final suffix in ['img', 'svg']) {
-              final file = File('${folder.path}/$name.$suffix');
+            await prepare(thread);
+            check();
+            final indexed = _known[group]?[name];
+            for (var file in [
+              if (indexed?.file != null) indexed!.file!,
+              File('${folder.path}/$name.img'), File('${folder.path}/$name.svg'),
+            ]) {
               if (await file.exists()) {
                 check();
                 try {
@@ -115,7 +170,13 @@ class ChatImageCache {
                   /* The OS can reclaim cache files. */
                 }
                 if (await file.exists()) {
-                  return ChatImageData(file, null, suffix == 'svg');
+                  final svg = file.path.endsWith('.svg');
+                  final size = indexed?.dimensions ?? await imageDimensions(file,null,svg);
+                  check();
+                  if (size != null && indexed?.file?.path != file.path) {
+                    file = await file.rename('${folder.path}/${_leaf(name,svg,size)}');
+                  }
+                  return _remember(group,name,ChatImageData(file,null,svg,dimensions:size));
                 }
               }
             }
@@ -189,11 +250,14 @@ class ChatImageCache {
               throw const ApiError('Не удалось загрузить изображение целиком.');
             }
             if (temporary == null || folder == null) {
-              return ChatImageData(null, memory.takeBytes(), svg);
+              final bytes = memory.takeBytes();
+              final size = await imageDimensions(null,bytes,svg);
+              check();
+              return _remember(group,name,ChatImageData(null,bytes,svg,dimensions:size));
             }
-            final file = await temporary.rename(
-              '${folder.path}/$name.${svg ? 'svg' : 'img'}',
-            );
+            final size = await imageDimensions(temporary,null,svg);
+            check();
+            final file = await temporary.rename('${folder.path}/${_leaf(name,svg,size)}');
             temporary = null;
             _newBytes += length;
             if (_writes++ % 24 == 0 || _newBytes >= 4 * 1024 * 1024) {
@@ -203,7 +267,7 @@ class ChatImageCache {
                   .catchError((Object _) {});
               await _trimWork;
             }
-            return ChatImageData(file, null, svg);
+            return _remember(group,name,ChatImageData(file,null,svg,dimensions:size));
           } finally {
             if (!job.abort.isCompleted) job.abort.complete();
             await sink?.close();
@@ -284,6 +348,7 @@ class ChatImageCache {
   }
 
   Future<void> _forgetProvider(String group, File file) async {
+    _known[group]?.remove(file.uri.pathSegments.last.split('.').first);
     final tracked = _providers[group];
     if (tracked != null) {
       final keys = tracked
@@ -336,6 +401,8 @@ class ChatImageCache {
           await job.result;
         } catch (_) {}
       }
+      _indexed.removeWhere((key, _) => matches(key));
+      _known.removeWhere((key, _) => matches(key));
       for (final group in _providers.keys.where(matches).toList()) {
         for (final image in _providers.remove(group)!) {
           await image.evict();
@@ -360,5 +427,7 @@ class ChatImageCache {
       if (!job.abort.isCompleted) job.abort.complete();
     }
     _providers.clear();
+    _known.clear();
+    _indexed.clear();
   }
 }

@@ -12,9 +12,22 @@ var configuration = await Configuration.LoadOrManageAsync(args);
 if (configuration is null) return;
 var builder = WebApplication.CreateSlimBuilder();
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-builder.WebHost.UseUrls(configuration.Value.ListenUrl);
+using var lan = LanHttps.Open(configuration);
+if (lan is null) builder.WebHost.UseUrls(configuration.Value.ListenUrl);
+else
+{
+    var loop = new Uri(configuration.Value.ListenUrl);
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        var local = IPAddress.TryParse(loop.Host.Trim('[', ']'), out var localIp) ? localIp : IPAddress.Loopback;
+        options.Listen(local, loop.Port);
+        options.Listen(IPAddress.Parse(lan.Url.Host), lan.Url.Port, endpoint => endpoint.UseHttps(lan.Certificate));
+    });
+}
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = Math.Max(1024 * 1024, configuration.Value.MaxFileBytes));
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, JsonContext.Default));
+if (lan?.Remote is not null && configuration.Value.RelayKeyFile is { Length: > 0 } relayKey)
+    builder.Services.AddHostedService(sp => new HomeRelay(lan, relayKey, sp.GetRequiredService<ILogger<HomeRelay>>()));
 builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton<DeviceAuth>();
 builder.Services.AddSingleton<EventHub>();
@@ -109,6 +122,8 @@ app.MapGet("/api/status", async (CodexRpc rpc, CancellationToken ct) =>
         ("onDemandRuntime", true), ("codexError", rpc.StartupError),
         ("taskNotifications", true), ("queuedMessages", true), ("automaticInput", true), ("threadActions", true), ("threadRename", true)));
 });
+app.MapGet("/api/lan", () => JsonResult(lan is null ? new JsonObject() :
+    Json.Object(("url", lan.Url.GetLeftPart(UriPartial.Authority)), ("remoteUrl", lan.Remote?.GetLeftPart(UriPartial.Authority)), ("certificate", Convert.ToBase64String(lan.Certificate.RawData)))));
 app.MapGet("/api/version", () => JsonResult(GatewayVersion.Read()))
     .WithSummary("Read the running gateway version and download platform without starting Codex");
 app.MapPost("/api/runtime/start", async (CodexRpc rpc, CancellationToken ct) =>

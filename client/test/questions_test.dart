@@ -489,11 +489,11 @@ void main() {
     setup((_) async => reply({}));
     c.activeTurnId = 'running';
     c.approvals = [approval(blocking: false)];
-    await show(t, TaskActivity(controller: c, connected: true));
+    await show(t, TaskActivity(controller: c));
     expect(find.text('Выполняется'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     c.approvals = [approval()];
-    await show(t, TaskActivity(controller: c, connected: true));
+    await show(t, TaskActivity(controller: c));
     await t.pumpAndSettle();
     expect(find.text('Ожидает ответа или разрешения'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);

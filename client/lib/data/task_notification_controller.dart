@@ -52,6 +52,8 @@ class TaskNotificationController extends ChangeNotifier {
     _notify();
   }
 
+  void Function(String)? onThreadViewed;
+  String? get visibleThread => _foreground ? _visibleThread : null;
   Object? _visibleOwner;
   String? _visibleThread;
   void setVisibleThread(Object owner, String? id) {
@@ -59,6 +61,7 @@ class TaskNotificationController extends ChangeNotifier {
     _visibleOwner = id == null ? null : owner;
     if (_visibleThread == id) return;
     _visibleThread = id;
+    if(id != null && _foreground) onThreadViewed?.call(id);
     unawaited(platform.setVisibleThread(id));
   }
 

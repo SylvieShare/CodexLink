@@ -4,6 +4,8 @@ import 'dart:convert';
 
 import '../data/api_client.dart';
 import 'chat_image.dart';
+import 'apk_install_dialog.dart';
+import 'package:flutter/foundation.dart';
 import '../platform/svg_preview.dart';
 import '../platform/transport.dart' as transport;
 
@@ -34,7 +36,7 @@ Future<void> openConversationLink(
   path = path
       .replaceFirst(RegExp(r'#L?\d+.*$'), '')
       .replaceFirst(RegExp(r':\d+(?::\d+)?$'), '');
-  final name = path.split('/').last;
+  final name = path.replaceAll('\\','/').split('/').last;
   await showFilePreview(
     context,
     controller,
@@ -42,6 +44,19 @@ Future<void> openConversationLink(
     name,
     onError,
     downloadUri: workspaceFileUri(controller, path, download: true),
+  );
+}
+
+bool _installable(String name) =>
+    defaultTargetPlatform == TargetPlatform.android && name.toLowerCase().endsWith('.apk');
+
+Future<void> openAttachment(BuildContext context, ConversationController controller, JsonMap file) {
+  final name = file['name'] as String;
+  if (!_installable(name)) return controller.download(file);
+  final id = Uri.encodeComponent(file['id'] as String);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => ApkInstallDialog(api: controller.api, uri: controller.api.uri('/api/attachments/$id'), name: name),
   );
 }
 
@@ -54,7 +69,9 @@ Future<void> showFilePreview(
   Uri? downloadUri,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => _FileDialog(
+  builder: (_) => _installable(name)
+    ? ApkInstallDialog(api:controller.api,uri:downloadUri ?? uri,name:name)
+    : _FileDialog(
     controller: controller,
     uri: uri,
     downloadUri: downloadUri ?? uri,

@@ -1,3 +1,4 @@
+import 'dart:io' show SocketException;
 import 'project_groups.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -11,6 +12,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../platform/transport.dart' as transport;
 import 'api_client.dart';
 import 'chat_image_cache.dart';
+import 'completion_badges.dart';
+import '../platform/home_link.dart';
 import 'conversation_controller.dart';
 import 'task_notification_controller.dart';
 import 'update_controller.dart';
@@ -34,6 +37,9 @@ class AppController extends ChangeNotifier {
        notifications = notifications ?? TaskNotificationController() {
     this.updates = updates ?? UpdateController(api: this.api);
     this.updates.addListener(notifyListeners);
+    this.notifications.onThreadViewed = (id) {
+      if (completionBadges.viewed(id)) scheduleMicrotask(() { if (!_disposed) notifyListeners(); });
+    };
     conversation = ConversationController(
       this.api,
       imageCache: imageCache,
@@ -45,6 +51,7 @@ class AppController extends ChangeNotifier {
     );
   }
   final ApiClient api;
+  final completionBadges = CompletionBadges();
   final TaskNotificationController notifications;
   late final UpdateController updates;
   late final ConversationController conversation;
@@ -62,7 +69,7 @@ class AppController extends ChangeNotifier {
   Future<void> toggleGroup(String key) async {
     if (!collapsedGroups.remove(key)) collapsedGroups.add(key);
     notifyListeners();
-    final prefKey = 'collapsed_groups:${api.base.origin}';
+    final prefKey = 'collapsed_groups:${api.storageOrigin}';
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(prefKey, collapsedGroups.toList());
   }
@@ -102,6 +109,7 @@ class AppController extends ChangeNotifier {
   Future<void>? _runtimeStartup;
   bool get startingRuntime => _runtimeStartup != null;
   int _accountGeneration = 0;
+  bool _needsSession = false;
   final List<JsonMap> _buffer = [];
   int get maxFileBytes =>
       (status['maxFileBytes'] as num?)?.toInt() ?? 25 * 1024 * 1024;
@@ -123,7 +131,10 @@ class AppController extends ChangeNotifier {
       address = preferences.getString('server_address') ?? address;
       final token = await transport.loadToken();
       api.configure(address, token);
-      if (token != null) await _loadSession();
+      if (token != null) {
+        try { await api.chooseRoute(); await _loadSession(); }
+        on SocketException { authenticated = true; _needsSession = true; _disconnected(); }
+      }
     } catch (exception) {
       if (exception is ApiError && exception.status == 401) {
         connection = ConnectionState.loginRequired;
@@ -136,7 +147,41 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> connectHomeHttps() async {
+    if (api.homeLink != null) await api.chooseRoute();
+    if (!(api.base.scheme == 'http' && const {'127.0.0.1', 'localhost', '::1'}.contains(api.base.host)) && api.base.scheme != 'https') {
+      throw const ApiError('Получайте сертификат через сопряжённое подключение или доверенный HTTPS.');
+    }
+    final info = asMap(await api.request('GET', '/api/lan'));
+    if (info['url'] is! String || info['certificate'] is! String) {
+      throw const ApiError('Домашний HTTPS ещё не настроен на компьютере.');
+    }
+    final token = api.token;
+    if (token == null) throw const ApiError('Сначала войдите в шлюз.');
+    final next = HomeLink.from(info, api.storageOrigin);
+    await next.select();
+    final previous = HomeLink.paired;
+    final previousAddress = api.base.origin;
+    try {
+      HomeLink.paired = next;
+      api.configure(next.home.origin, token);
+      await api.request('GET', '/api/status');
+      await next.save();
+    } catch (_) {
+      HomeLink.paired = previous;
+      api.configure(previousAddress, token);
+      rethrow;
+    }
+    address=next.home.origin;
+    final prefs=await SharedPreferences.getInstance();
+    await prefs.setString('server_address',address);
+    await _configureNotifications();
+    await connectEvents();
+    notifyListeners();
+  }
+
   Future<void> login(String server, String token) async {
+    _needsSession = false;
     updates.reset();
     await notifications.clear();
     _stopConnection();
@@ -152,6 +197,7 @@ class AppController extends ChangeNotifier {
     _syncing = false;
     _selectionRequest++;
     openingThread = null;
+    completionBadges.reset();
     conversation.reset();
     projects = [];
     threads = [];
@@ -165,6 +211,7 @@ class AppController extends ChangeNotifier {
         await conversation.images.clearAccount();
       }
       api.configure(server, token);
+      await api.chooseRoute();
       await api.login(token);
       address = api.base.origin;
       final preferences = await SharedPreferences.getInstance();
@@ -184,7 +231,8 @@ class AppController extends ChangeNotifier {
     conversation.queueSupported = status['queuedMessages'] == true;
     conversation.automaticInputSupported = status['automaticInput'] == true;
     final prefs = await SharedPreferences.getInstance();
-    collapsedGroups = (prefs.getStringList('collapsed_groups:${api.base.origin}') ?? []).toSet();
+    completionBadges.attach(prefs, conversation.images.scope);
+    collapsedGroups = (prefs.getStringList('collapsed_groups:${api.storageOrigin}') ?? []).toSet();
     authenticated = true;
     unawaited(updates.check());
     await _configureNotifications();
@@ -194,9 +242,18 @@ class AppController extends ChangeNotifier {
       models = asMaps(asMap(await api.request('GET', '/api/models'))['data']);
       await loadThreads();
       _reconcileImageCache();
+      _syncCompletionBadges();
     }
+    _needsSession = false;
     unawaited(refreshUsage());
     await connectEvents();
+  }
+
+  void _syncCompletionBadges() {
+    if (authenticated && status['taskNotifications'] == true) {
+      unawaited(completionBadges.sync(api, () => notifications.visibleThread, notifyListeners)
+        .catchError((Object error) => debugPrint('CodexLink: completion journal unavailable (${error.runtimeType})')));
+    }
   }
 
   Future<void>? _cacheReconciliation;
@@ -593,6 +650,12 @@ class AppController extends ChangeNotifier {
     final generation = _connectionGeneration;
     connection = ConnectionState.connecting;
     notifyListeners();
+    try { await api.chooseRoute(); }
+    catch (error) {
+      if (_currentConnection(generation)) { _reportConnectionError(error); _disconnected(); }
+      return;
+    }
+    if (!_currentConnection(generation)) return;
     final socket = api.events(_epoch, _sequence);
     _socket = socket;
     _subscription = socket.stream.listen(
@@ -618,7 +681,7 @@ class AppController extends ChangeNotifier {
       _retryCount = 0;
       _lastMessage = DateTime.now();
       _heartbeat?.cancel();
-      _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) {
+      _heartbeat = Timer.periodic(const Duration(seconds: 15), (timer) {
         if (!_currentConnection(generation)) return;
         if (DateTime.now().difference(_lastMessage) >
             const Duration(seconds: 45)) {
@@ -626,9 +689,25 @@ class AppController extends ChangeNotifier {
           return;
         }
         socket.sink.add('{"type":"ping"}');
+        final link = api.homeLink;
+        if (link != null && link.active != link.home && timer.tick.isEven) {
+          unawaited(_preferHome(link, generation));
+        }
       });
     } catch (exception) {
       if (_currentConnection(generation)) _disconnected();
+    }
+  }
+
+  Future<void> _preferHome(HomeLink link, int generation) async {
+    try {
+      await link.select();
+      if (_currentConnection(generation) && link.active == link.home) {
+        await connectEvents();
+        await _configureNotifications();
+      }
+    } on SocketException {
+      // The active socket has its own keepalive and reconnect handling.
     }
   }
 
@@ -696,6 +775,7 @@ class AppController extends ChangeNotifier {
         await conversation.reload();
         await loadThreads();
         _reconcileImageCache();
+      _syncCompletionBadges();
       }
       if (!_currentConnection(generation)) return;
       for (final event in _buffer) {
@@ -772,7 +852,15 @@ class AppController extends ChangeNotifier {
           fields['name'] = parameters['threadName'] ?? parameters['name'];
         }
         if (method == 'turn/started') fields['status'] = {'type': 'active'};
-        if (method == 'turn/completed') fields['status'] = {'type': 'idle'};
+        if (method == 'turn/completed') {
+          fields['status'] = {'type':'idle'};
+          final turn=asMap(parameters['turn']);
+          final turnId=turn['id'];
+          if(turnId is String) {
+            completionBadges.record(id,turnId,turn['status'] as String? ?? '',
+              visible:notifications.visibleThread);
+          }
+        }
         _patchThread(id, fields);
         notifyListeners();
       }
@@ -806,6 +894,9 @@ class AppController extends ChangeNotifier {
       () async {
         if (!_currentConnection(generation)) return;
         try {
+          await api.chooseRoute();
+          if (!_currentConnection(generation)) return;
+          if (_needsSession) { await _loadSession(); return; }
           final currentStatus = asMap(await api.request('GET', '/api/status'));
           if (!_currentConnection(generation)) return;
           status = currentStatus;
@@ -833,6 +924,11 @@ class AppController extends ChangeNotifier {
     // the selected task with a fresh snapshot before allowing interaction.
     _epoch = null;
     _sequence = 0;
+    if (_needsSession) {
+      try { await api.chooseRoute(); await _loadSession(); }
+      catch (error) { _reportConnectionError(error); _disconnected(); }
+      return;
+    }
     await connectEvents();
     unawaited(refreshUsage());
   }
@@ -873,7 +969,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _reportConnectionError(Object exception) {
-    if (exception is TimeoutException ||
+    if (exception is SocketException || exception is TimeoutException ||
         exception is http.ClientException ||
         exception is WebSocketChannelException) {
       // Offline/reconnecting state already describes a temporary transport
@@ -955,6 +1051,7 @@ class AppController extends ChangeNotifier {
     _accountGeneration++;
     _selectionRequest++;
     openingThread = null;
+    completionBadges.reset();
     conversation.reset();
     projects = [];
     threads = [];
@@ -984,6 +1081,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    completionBadges.reset();
     _stopConnection();
     notifications.dispose();
     updates.removeListener(notifyListeners);

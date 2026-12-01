@@ -9,6 +9,22 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('preview dimensions survive eviction of widgets and a cache restart',()async{
+    final dir=await Directory.systemTemp.createTemp('codexlink-size-test-');
+    addTearDown(()=>dir.delete(recursive:true));
+    final bytes=await File('../examples/project-appearance/project-icons/tacshare.png').readAsBytes();
+    var reads=0;
+    final api=ApiClient(client:MockClient((_)async{reads++;return http.Response.bytes(bytes,200,headers:{'content-type':'image/png'});}));
+    final uri=api.uri('/api/media/size');
+    final first=ChatImageCache(api,directory:()async=>dir);
+    final data=await first.load('thread',uri,local:true,persist:true);
+    expect(data.dimensions?.width,192);expect(data.dimensions?.height,192);first.dispose();
+    final second=ChatImageCache(api,directory:()async=>dir);
+    await second.prepare('thread');expect(second.known('thread',uri,local:true)?.dimensions,data.dimensions);
+    await second.load('thread',uri,local:true,persist:true);expect(reads,1);
+    await second.clearThread('thread');expect(second.known('thread',uri,local:true),isNull);
+    second.dispose();api.close();
+  });
   test('chat image cache deduplicates downloads, isolates credentials and clears only an archived chat', () async {
     final dir = await Directory.systemTemp.createTemp('codexlink-cache-test-');
     addTearDown(() => dir.delete(recursive: true));

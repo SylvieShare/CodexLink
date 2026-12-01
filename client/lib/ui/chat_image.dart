@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -31,6 +30,7 @@ class ChatImage extends StatefulWidget {
 
 class _ChatImageState extends State<ChatImage> {
   Object? _identity;
+  ChatImageData? _known;
   bool _once = false;
   Future<ChatImageData>? _load;
 
@@ -47,6 +47,7 @@ class _ChatImageState extends State<ChatImage> {
     );
     if (_identity != identity) {
       _identity = identity;
+      _known = id == null ? null : c.images.known(id,widget.uri,local:widget.local);
       _once = false;
       _load = null;
     }
@@ -170,40 +171,29 @@ class _ChatImageState extends State<ChatImage> {
           label: Text('Показать: ${widget.name}'),
         );
       }
+      final animate = _known?.dimensions == null && !MediaQuery.disableAnimationsOf(context);
       return AnimatedSize(
-        alignment: Alignment.topLeft,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
+        alignment: Alignment.topLeft, duration: animate ? const Duration(milliseconds: 220) : Duration.zero,
         curve: Curves.easeOutCubic,
-        child: FutureBuilder<ChatImageData>(
-          key: ValueKey(_identity),
-          future: _load,
+        child: FutureBuilder<ChatImageData>(key: ValueKey(_identity), future: _load,
+          initialData: !widget.controller.archived && _known?.file != null ? _known : null,
           builder: (context, snapshot) {
-            if (snapshot.hasError) return _placeholder(error: true);
             final data = snapshot.data;
-            if (data == null ||
-                snapshot.connectionState != ConnectionState.done) {
-              return _placeholder();
-            }
-            return Semantics(
-              label: widget.name,
-              button: true,
-              child: InkWell(
+            final dimensions = data?.dimensions ?? _known?.dimensions;
+            final preview = snapshot.hasError ? _placeholder(error:true) : data == null ? _placeholder() :
+              Semantics(label:widget.name, button:true, child: InkWell(
                 onTap: () => _open(data),
-                child: ConstrainedBox(
-                  constraints: widget.compact
-                      ? const BoxConstraints.tightFor(width: 38, height: 38)
-                      : const BoxConstraints(maxWidth: 540, maxHeight: 420),
-                  child: _ImageContent(
-                    data: data,
-                    cache: widget.controller.images,
-                    thread: widget.controller.threadId!,
-                    placeholder: () => _placeholder(),
-                    error: () => _placeholder(error: true, invalid: data),
-                  ),
-                ),
-              ),
+                child: _ImageContent(data:data, cache:widget.controller.images, thread:widget.controller.threadId!,
+                  animate:animate, placeholder:_placeholder, error:() => _placeholder(error:true,invalid:data)),
+              ));
+            if (widget.compact) return SizedBox.square(dimension:38,child:preview);
+            return ConstrainedBox(
+              constraints:const BoxConstraints(maxWidth:540,maxHeight:420),
+              child: dimensions == null ? preview : LayoutBuilder(builder: (_, box) {
+                final size = box.loosen().constrainSizeAndAttemptToPreserveAspectRatio(dimensions);
+                return Align(alignment: Alignment.topLeft,widthFactor:1,heightFactor:1,
+                  child:SizedBox.fromSize(size:size,child:preview));
+              }),
             );
           },
         ),
@@ -220,11 +210,12 @@ class _ImageContent extends StatefulWidget {
     required this.placeholder,
     required this.error,
     this.full = false,
+    this.animate = false,
   });
   final ChatImageData data;
   final ChatImageCache cache;
   final String thread;
-  final bool full;
+  final bool full, animate;
   final Widget Function() placeholder, error;
   @override
   State<_ImageContent> createState() => _ImageContentState();
@@ -266,7 +257,7 @@ class _ImageContentState extends State<_ImageContent> {
     super.dispose();
   }
 
-  Widget _fade(Widget child) => TweenAnimationBuilder<double>(
+  Widget _fade(Widget child) => !widget.animate ? child : TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -284,23 +275,7 @@ class _ImageContentState extends State<_ImageContent> {
           if (snapshot.hasError) return widget.error();
           final bytes = snapshot.data;
           if (bytes == null) return widget.placeholder();
-          final source = utf8.decode(
-            bytes.take(4096).toList(),
-            allowMalformed: true,
-          );
-          final match = RegExp(
-            r'viewBox\s*=\s*.\s*[-+.\deE]+[\s,]+[-+.\deE]+[\s,]+([-+.\deE]+)[\s,]+([-+.\deE]+)',
-          ).firstMatch(source);
-          final width = double.tryParse(match?.group(1) ?? '');
-          final height = double.tryParse(match?.group(2) ?? '');
-          final ratio =
-              width != null &&
-                  height != null &&
-                  width > 0 &&
-                  height > 0 &&
-                  (width / height).isFinite
-              ? width / height
-              : 4 / 3;
+          final ratio = widget.data.dimensions?.aspectRatio ?? 4 / 3;
           return _fade(
             AspectRatio(
               aspectRatio: ratio,
@@ -313,8 +288,8 @@ class _ImageContentState extends State<_ImageContent> {
     return Image(
       image: _provider!,
       fit: BoxFit.contain,
-      frameBuilder: (_, child, frame, _) =>
-          frame == null ? widget.placeholder() : _fade(child),
+      frameBuilder: (_, child, frame, synchronous) =>
+          frame == null ? widget.placeholder() : synchronous ? child : _fade(child),
       errorBuilder: (_, _, _) => widget.error(),
     );
   }

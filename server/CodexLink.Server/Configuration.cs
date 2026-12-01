@@ -10,6 +10,9 @@ public sealed record DeviceConfig(string Id, string Name, string TokenHash);
 public sealed record GatewayConfig
 {
     public string ListenUrl { get; set; } = "http://0.0.0.0:47821";
+    public string? RelayKeyFile { get; set; }
+    public string? RemoteHttpsUrl { get; set; }
+    public string? LanHttpsUrl { get; set; }
     public string? PublicOrigin { get; set; }
     public string CodexPath { get; set; } = "codex";
     public string[] CodexArguments { get; set; } = ["app-server", "--listen", "stdio://"];

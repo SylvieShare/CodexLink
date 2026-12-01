@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../data/task_notice.dart';
 import 'task_notifications_api.dart';
+import 'home_link.dart';
 
 TaskNotificationPlatform createTaskNotificationPlatform() =>
     NativeTaskNotifications();
@@ -52,8 +53,15 @@ class NativeTaskNotifications extends TaskNotificationPlatform {
     bool supported,
   ) async {
     _listen();
+    final profile = HomeLink.paired;
+    final paired = profile != null && profile.matches(base) ? profile : null;
+    final preferred = paired?.active ?? base;
+    final alternate = paired == null ? null : preferred.origin == paired.home.origin ? paired.remote : paired.home;
     final result = await _read('configure', {
-      'origin': base.origin,
+      'origin': preferred.origin,
+      'alternate': alternate?.origin,
+      'certificate': paired?.certificate,
+      'storageOrigin': paired?.storageOrigin ?? base.origin,
       'token': token,
       'supported': supported,
     });

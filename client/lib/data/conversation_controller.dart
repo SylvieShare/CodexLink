@@ -311,7 +311,7 @@ class ConversationController extends ChangeNotifier {
     }
   }
 
-  String _draftKey(String id) => 'draft:${api.base.origin}:$id';
+  String _draftKey(String id) => 'draft:${api.storageOrigin}:$id';
   void setGoalMode(bool value) {
     if (sending || uncertain || !canControl) return;
     goalMode = value;
@@ -343,6 +343,11 @@ class ConversationController extends ChangeNotifier {
     final previousDraft = draft;
     _draftTimer?.cancel();
     final preferences = await SharedPreferences.getInstance();
+    if (!archived) {
+      unawaited(images.prepare(id).catchError((Object error) {
+      debugPrint('CodexLink: preview geometry not available (${error.runtimeType})');
+    }));
+    }
     if (_disposed || request != _selectionRequest) return;
     if (previousKey != null) await preferences.setString(previousKey, previousDraft);
     if (_disposed || request != _selectionRequest) return;
