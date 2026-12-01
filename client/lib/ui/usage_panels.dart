@@ -68,8 +68,10 @@ class ContextUsage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final fraction = controller.usage.fraction;
     final label = fraction == null ? '—' : '${(fraction * 100).round()}%';
+    final blue = Theme.of(context).brightness == Brightness.dark ? Colors.blue.shade300 : Colors.blue.shade700;
     return IconButton(
       key: const ValueKey('context-ring'),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       tooltip: fraction == null ? 'Контекст: нет данных' : 'Контекст чата: $label',
       onPressed: () => showModalBottomSheet<void>(
         context: context, showDragHandle: true, useSafeArea: true,
@@ -85,15 +87,24 @@ class ContextUsage extends StatelessWidget {
           ));
         }),
       ),
-      icon: ExcludeSemantics(child: SizedBox.square(dimension: 30, child: Stack(
-        alignment: Alignment.center,
+      icon: ExcludeSemantics(child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Positioned.fill(child: CircularProgressIndicator(value: fraction ?? 0, strokeWidth: 2.5,
-              strokeCap: StrokeCap.round, color: colors.tertiary, backgroundColor: colors.surfaceContainerHighest)),
-          Padding(padding: const EdgeInsets.all(4), child: FittedBox(fit: BoxFit.scaleDown,
-            child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+          SizedBox.square(dimension: 28, child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(child: CircularProgressIndicator(value: fraction ?? 0, strokeWidth: 2.5,
+                  strokeCap: StrokeCap.round, color: blue, backgroundColor: colors.surfaceContainerHighest)),
+              Padding(padding: const EdgeInsets.all(4), child: FittedBox(fit: BoxFit.scaleDown,
+                child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+            ],
+          )),
+          const SizedBox(height: 2),
+          Text('Контекст', maxLines: 1, style: TextStyle(
+            fontSize: 10, height: 1.1, color: colors.onSurfaceVariant,
+          )),
         ],
-      ))),
+      )),
     );
   }
 }

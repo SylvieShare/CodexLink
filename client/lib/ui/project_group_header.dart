@@ -94,35 +94,44 @@ class ProjectGroupHeader extends StatelessWidget {
   }
 }
 class ProjectIcon extends StatelessWidget {
-  const ProjectIcon({super.key, required this.project, required this.api, this.size = 32});
+  const ProjectIcon({super.key, required this.project, required this.api, this.inChatHeader = false});
   final JsonMap? project;
   final ApiClient api;
-  final double size;
+  final bool inChatHeader;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final id = project?['id'] as String?;
     final revision = asMap(project?['appearance'])['iconRevision'] as String?;
-    final fallback = ColoredBox(
+    final size = inChatHeader ? 28.0 : 32.0;
+    Widget tile(Widget child) => ClipRRect(
+      borderRadius: BorderRadius.circular(7),
+      child: SizedBox.square(dimension: size, child: child),
+    );
+    final fallback = inChatHeader ? const SizedBox.shrink() : tile(ColoredBox(
       color: colors.surfaceContainerHighest,
       child: Icon(Icons.folder_outlined, size: size * .62, color: colors.onSurfaceVariant),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(7),
-      child: SizedBox.square(
-        dimension: size,
-        child: id == null || revision == null ? fallback : FutureBuilder(
-          key: ValueKey((api.storageOrigin, id, revision)),
-          future: api.projectIcon(id, revision),
-          builder: (context, snapshot) {
-            final bytes = snapshot.data;
-            if (bytes == null) return fallback;
-            return Image.memory(bytes, fit: BoxFit.contain, cacheWidth: 96,
-                excludeFromSemantics: true, errorBuilder: (_, _, _) => fallback);
+    ));
+    if (id == null || id.isEmpty || revision == null || revision.isEmpty) return fallback;
+    return FutureBuilder(
+      key: ValueKey((api.storageOrigin, id, revision)),
+      future: api.projectIcon(id, revision),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null || bytes.isEmpty) return fallback;
+        return Image.memory(
+          bytes, fit: BoxFit.contain, cacheWidth: 96, excludeFromSemantics: true,
+          frameBuilder: (context, child, frame, _) {
+            if (frame == null) return fallback;
+            final image = tile(child);
+            return inChatHeader
+                ? Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: image)
+                : image;
           },
-        ),
-      ),
+          errorBuilder: (_, _, _) => fallback,
+        );
+      },
     );
   }
 }

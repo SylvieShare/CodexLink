@@ -292,16 +292,15 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         builder: (context, constraints) => Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Row(
                 children: [
                   if (widget.onBack != null)
                     BackButton(onPressed: widget.onBack),
                   Tooltip(
                     message: group.name,
-                    child: ProjectIcon(project: groups.projectFor(group), api: appController.api, size: 28),
+                    child: ProjectIcon(project: groups.projectFor(group), api: appController.api, inChatHeader: true),
                   ),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: Row(children: [
                       Flexible(child: Text(controller.title.replaceAll('\n', ' '),
