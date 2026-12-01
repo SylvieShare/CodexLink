@@ -1,8 +1,5 @@
 import 'package:codex_link/ui/thread_list_tile.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -20,8 +17,8 @@ void main() {
                   subtitle: 'Проект · Сегодня',
                   running: true,
                   selected: true,
-                  revealed: false,
-                  onReveal: (_) {},
+
+
                   onOpen: () {},
                   onArchive: () {},
                   onClose: () {},
@@ -32,8 +29,8 @@ void main() {
                   subtitle: 'Проект · Вчера',
                   running: false,
                   selected: false,
-                  revealed: false,
-                  onReveal: (_) {},
+
+
                   onOpen: () {},
                   onArchive: () {},
                   onClose: null,
@@ -63,130 +60,7 @@ void main() {
     }
   });
 
-  if (kIsWeb) {
-    testWidgets('right_swipe_reveals_archive_and_running_close', (t) async {
-      t.view.physicalSize = const Size(320, 568);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.resetPhysicalSize);
-      addTearDown(t.view.resetDevicePixelRatio);
-      final calls = <String>[];
-      var open = false;
-      var running = true;
-      var closing = false;
-      late StateSetter update;
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) {
-                update = setState;
-                return ThreadListTile(
-                  id: 'one',
-                  title: 'Длинное название чата для проверки маленького экрана',
-                  subtitle: 'Проект · Источник\nСегодня',
-                  running: running,
-                  closing: closing,
-                  selected: false,
-                  revealed: open,
-                  onReveal: (value) => setState(() => open = value),
-                  onOpen: () => calls.add('open'),
-                  onArchive: () => calls.add('archive'),
-                  onClose: () => calls.add('close'),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
-      await t.drag(
-        find.byKey(const ValueKey('thread-open-one')),
-        const Offset(150, 0),
-      );
-      await t.pumpAndSettle();
-      expect(calls, isEmpty);
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Закрыть чат').hitTestable(), findsOneWidget);
-      expect(t.getCenter(find.byTooltip('Закрыть чат')).dx, greaterThan(250));
-      await t.tap(find.byTooltip('Архивировать чат'));
-      await t.pumpAndSettle();
-      expect(calls, ['archive']);
-      await t.tap(find.byTooltip('Закрыть чат'));
-      expect(calls, ['archive', 'close']);
-      update(() => closing = true);
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Закрыть чат'), findsNothing);
-      expect(find.textContaining('Закрывается'), findsOneWidget);
-      update(() {
-        running = false;
-        closing = false;
-      });
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Закрыть чат'), findsNothing);
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
-      await t.drag(
-        find.byKey(const ValueKey('thread-open-one')),
-        const Offset(-130, 0),
-      );
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
-      expect(t.takeException(), isNull);
-    });
-  }
-
-  if (kIsWeb) {
-    testWidgets('mouse_hover_and_keyboard_reveal_thread_actions', (t) async {
-      final calls = <String>[];
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 340,
-                child: ThreadListTile(
-                  id: 'one',
-                  title: 'Чат',
-                  subtitle: 'Проект · Сегодня',
-                  running: true,
-                  selected: false,
-                  revealed: false,
-                  onReveal: (_) {},
-                  onOpen: () => calls.add('open'),
-                  onArchive: () => calls.add('archive'),
-                  onClose: () => calls.add('close'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: const Offset(500, 200));
-      addTearDown(mouse.removePointer);
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
-      await mouse.moveTo(const Offset(150, 35));
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Закрыть чат').hitTestable(), findsOneWidget);
-      await t.tap(find.byTooltip('Закрыть чат'));
-      expect(calls, ['close']);
-      await mouse.moveTo(const Offset(500, 200));
-      FocusManager.instance.primaryFocus?.unfocus();
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
-      await t.sendKeyEvent(LogicalKeyboardKey.tab);
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
-      await t.sendKeyEvent(LogicalKeyboardKey.tab);
-      await t.sendKeyEvent(LogicalKeyboardKey.enter);
-      await t.pumpAndSettle();
-      expect(calls, ['close', 'archive']);
-      expect(t.takeException(), isNull);
-    });
-  }
-
-  if (!kIsWeb) {
+  {
     testWidgets('native_long_press_actions_cancel_and_live_state', (t) async {
       t.view.physicalSize = const Size(320, 568);
       t.view.devicePixelRatio = 1;
@@ -209,10 +83,10 @@ void main() {
                   subtitle: 'Проект · Сегодня',
                   running: running,
                   selected: false,
-                  revealed: false,
+
                   busy: busy,
                   archived: archived,
-                  onReveal: (_) => calls.add('reveal'),
+
                   onOpen: () => calls.add('open'),
                   onArchive: () => calls.add(archived ? 'restore' : 'archive'),
                   onClose: () => calls.add('close'),
@@ -271,7 +145,7 @@ void main() {
   testWidgets('vertical_scroll_does_not_reveal_or_trigger_thread_actions', (
     t,
   ) async {
-    var reveals = 0;
+
     var actions = 0;
     await t.pumpWidget(
       MaterialApp(
@@ -287,8 +161,8 @@ void main() {
                     subtitle: 'Проект\nСегодня',
                     running: false,
                     selected: false,
-                    revealed: false,
-                    onReveal: (_) => reveals++,
+
+
                     onOpen: () => actions++,
                     onArchive: () => actions++,
                     onClose: null,
@@ -303,7 +177,7 @@ void main() {
     await t.drag(find.byType(ListView), const Offset(0, -150));
     await t.pumpAndSettle();
     expect(t.getTopLeft(find.text('Чат 1')).dy, lessThan(before));
-    expect(reveals, 0);
+
     expect(actions, 0);
     expect(t.takeException(), isNull);
   });

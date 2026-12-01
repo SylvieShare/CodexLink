@@ -284,6 +284,9 @@ def call(method, p):
         return call('turn/start', {'threadId':tid, 'input':item['input'], 'clientUserMessageId':item['clientUserMessageId']})
     if method == "turn/start":
         text = " ".join(i.get("text", "") for i in p["input"])
+        if text == "update secondary limit":
+            event("account/rateLimits/updated", rateLimits={
+                "limitId": "extra", "primary": {"windowDurationMins": 300, "usedPercent": 19}})
         if text == "crash":
             os._exit(7)
         t = {

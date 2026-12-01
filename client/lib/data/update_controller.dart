@@ -204,7 +204,7 @@ class UpdateController extends ChangeNotifier {
       if (_notified != signature) {
         _notified = signature;
         final targets = [
-          if (appUpdateAvailable) client?.isWeb == true ? 'Веб-приложение' : 'Приложение',
+          if (appUpdateAvailable) 'Приложение',
           if (serverUpdateAvailable) 'Шлюз',
         ];
         notice.value = 'Доступно обновление ${release!.version} · ${targets.join(', ')}';

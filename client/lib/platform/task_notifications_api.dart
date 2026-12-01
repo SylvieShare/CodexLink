@@ -1,6 +1,6 @@
 import '../data/task_notice.dart';
 
-/// The Android service outlives Flutter; browsers use their same-origin session.
+/// The Android service can outlive the Flutter engine.
 abstract class TaskNotificationPlatform {
   void Function(TaskNotice)? onNotice;
   void Function(String)? onOpenThread;

@@ -79,7 +79,7 @@ class FileDiffCard extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   fullscreenDialog:
-                      kIsWeb || defaultTargetPlatform != TargetPlatform.android,
+                      defaultTargetPlatform != TargetPlatform.android,
                   builder: (_) => FileDiffScreen(
                     file: file,
                     aggregate: isAggregate,
@@ -416,7 +416,7 @@ class _DiffRow extends StatelessWidget {
                 line.text.isEmpty ? ' ' : line.text,
                 softWrap: wrap,
                 style: TextStyle(
-                  fontFamily: kIsWeb ? 'CodexLinkMono' : 'monospace',
+                  fontFamily: 'monospace',
                   fontSize: 12,
                   height: 1.55,
                   color: foreground,

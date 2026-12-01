@@ -527,26 +527,6 @@ void main() {
     );
   });
 
-  testWidgets('web_updates_explain_refresh_and_never_offer_android_package', (
-    t,
-  ) async {
-    final f = UpdatesFixture(platform: 'web');
-    await f.c.check();
-    t.view.physicalSize = const Size(360, 760);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: UpdateDialog(controller: f.c)),
-      ),
-    );
-    expect(find.text('Веб-приложение'), findsOneWidget);
-    expect(find.textContaining('перезагрузите страницу'), findsOneWidget);
-    expect(find.text('Скачать приложение'), findsNothing);
-    expect(find.text('Скачать шлюз'), findsOneWidget);
-    expect(t.takeException(), isNull);
-  });
   testWidgets('manual_retry_reports_failure_and_missing_packages_honestly', (
     t,
   ) async {

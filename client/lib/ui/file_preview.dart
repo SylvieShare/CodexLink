@@ -10,7 +10,7 @@ import '../platform/transport.dart' as transport;
 import '../data/conversation_controller.dart';
 
 bool get _tapToLoadImages =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    defaultTargetPlatform == TargetPlatform.android;
 
 Uri workspaceFileUri(
   ConversationController controller,

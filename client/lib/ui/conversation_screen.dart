@@ -15,11 +15,9 @@ import '../data/questions.dart';
 import 'question_prompt.dart';
 import 'queued_input_bar.dart';
 import 'composer_status_bar.dart';
-import '../platform/transport.dart' as transport;
 import 'file_preview.dart';
 import 'composer_commands.dart';
 import 'task_activity.dart';
-import 'home_screen.dart';
 import 'usage_panels.dart';
 import 'diff_view.dart';
 import 'permission_picker.dart';
@@ -178,16 +176,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          controller.title.replaceAll('\n', ' '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
+                        Row(children: [
+                          Tooltip(
+                            message: widget.appController.connectionLabel,
+                            child: Semantics(label: widget.appController.connectionLabel,
+                              child: Container(width: 8, height: 8, decoration: BoxDecoration(
+                                shape: BoxShape.circle, color: switch(widget.appController.connection) {
+                                  app.ConnectionState.connected => const Color(0xff389b70),
+                                  app.ConnectionState.connecting || app.ConnectionState.syncing => Colors.amber,
+                                  _ => colors.error,
+                                },
+                              )),
+                            ),
                           ),
-                        ),
-                        ConnectionIndicator(controller: widget.appController),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(controller.title.replaceAll('\n', ' '),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                        ]),
+                        Padding(padding: const EdgeInsets.only(left: 16),
+                          child: Text(controller.usage.fraction == null
+                            ? 'Контекст: нет данных'
+                            : 'Контекст: ${(controller.usage.fraction! * 100).round()}%',
+                            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant))),
                       ],
                     ),
                   ),
@@ -196,45 +207,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     onPressed: () => _showFiles(context),
                     icon: const Icon(Icons.folder_open_outlined, size: 21),
                   ),
-                  IconButton(
-                    tooltip: 'Расход аккаунта',
-                    onPressed: () =>
-                        showAccountPanel(context, widget.appController),
-                    icon: const Icon(Icons.account_circle_outlined, size: 23),
-                  ),
+                  WeeklyUsage(controller: widget.appController, ring: true),
                 ],
               ),
             ),
             const Divider(height: 1),
-            InkWell(
-              onTap: () => showSessionUsage(context, controller),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 11,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.data_usage_rounded,
-                      size: 16,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Токены: ${compactNumber(controller.usage.total)}  ·  Контекст ${controller.usage.fraction == null ? 'ожидание данных' : 'около ${(controller.usage.fraction! * 100).round()}%'}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, size: 17),
-                  ],
-                ),
-              ),
-            ),
             if (!controller.canControl)
               MaterialBanner(
                 content: Text(controller.controlReason ?? 'Управление чатом временно недоступно.'),
@@ -762,8 +739,6 @@ class _ComposerState extends State<Composer> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   String? _threadId;
-  late final void Function() _stopDrop;
-  late final void Function() _stopPaste;
   bool _commands = false;
   String get _commandQuery {
     final text = _text.text;
@@ -811,27 +786,6 @@ class _ComposerState extends State<Composer> {
   void initState() {
     super.initState();
     controller.addListener(_changed);
-    _stopDrop = transport.registerFileDrop((files) {
-      unawaited(
-        controller
-            .addFiles(files, widget.appController.maxFileBytes)
-            .catchError(widget.appController.reportError),
-      );
-    });
-    _stopPaste = transport.registerFilePaste(
-      (files) => unawaited(
-        controller
-            .addFiles(files, widget.appController.maxFileBytes)
-            .catchError(widget.appController.reportError),
-      ),
-      enabled: () =>
-          mounted &&
-          _focus.hasFocus &&
-          (ModalRoute.of(context)?.isCurrent ?? false) &&
-          controller.threadId != null &&
-          !controller.sending &&
-          !controller.uncertain,
-    );
     _changed();
   }
 
@@ -995,7 +949,6 @@ class _ComposerState extends State<Composer> {
             Focus(
               onKeyEvent: (node, event) {
                 final desktop =
-                    kIsWeb ||
                     defaultTargetPlatform == TargetPlatform.linux ||
                     defaultTargetPlatform == TargetPlatform.windows ||
                     defaultTargetPlatform == TargetPlatform.macOS;
@@ -1040,172 +993,192 @@ class _ComposerState extends State<Composer> {
                 },
               ),
             ),
-            Row(
-              children: [
-                IconButton(
-                  key: const ValueKey('fast-mode-toggle'),
-                  tooltip: !controller.serviceTierKnown
-                      ? 'Скорость неизвестна. Обновите чат'
-                      : controller.fastMode
-                      ? 'Быстрый режим включён · Вернуть обычную скорость'
-                      : 'Скорость: ${controller.serviceTier == 'flex' ? 'гибкая' : 'обычная'} · Включить быстрый режим',
-                  isSelected: controller.fastMode,
-                  onPressed:
-                      widget.appController.usable && controller.canChangeSpeed
-                      ? () async {
-                          try {
-                            await controller.setFastMode(!controller.fastMode);
-                          } catch (error) {
-                            widget.appController.reportError(error);
-                          }
-                        }
-                      : null,
-                  style: IconButton.styleFrom(
-                    foregroundColor: colors.onSurfaceVariant,
-                    backgroundColor: controller.fastMode
-                        ? colors.primaryContainer
-                        : Colors.transparent,
-                  ),
-                  icon: controller.speedBusy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.bolt_outlined, size: 22),
-                  selectedIcon: Icon(
-                    Icons.bolt_rounded,
-                    size: 22,
-                    color: colors.primary,
-                  ),
-                ),
-                Expanded(child: _modelPicker(context)),
-                Flexible(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: PermissionPicker(
-                      controller: controller,
-                      onError: widget.appController.reportError,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: 'Прикрепить файл',
-                  onPressed: controller.sending
-                      ? null
-                      : () async {
-                          try {
-                            await controller.pickFiles(
-                              widget.appController.maxFileBytes,
-                            );
-                          } catch (error) {
-                            widget.appController.reportError(error);
-                          }
-                        },
-                  icon: const Icon(Icons.add_circle_outline_rounded, size: 23),
-                ),
-                Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Выбрать команду',
-                        onPressed: controller.canControl
-                            ? () => setState(() => _commands = !_commands)
-                            : null,
-                        icon: const Icon(Icons.terminal_rounded, size: 20),
-                      ),
-                      IconButton(
-                        tooltip: controller.goalMode ? 'Отменить режим цели' : 'Режим цели',
-                        isSelected: controller.goalMode,
-                        onPressed:
-                            controller.canControl &&
-                                !controller.sending &&
-                                !controller.uncertain
-                            ? () {
-                                controller.setGoalMode(!controller.goalMode);
-                                _focus.requestFocus();
-                              }
-                            : null,
-                        style: IconButton.styleFrom(
-                          backgroundColor: controller.goalMode
-                              ? colors.primaryContainer
-                              : Colors.transparent,
-                          foregroundColor: controller.goalMode
-                              ? colors.onPrimaryContainer
-                              : colors.onSurfaceVariant,
-                        ),
-                        icon: const Icon(Icons.flag_outlined, size: 21),
-                        selectedIcon: const Icon(Icons.flag_rounded, size: 21),
-                      ),
-                      if (controller.activeTurnId != null)
-                        IconButton(
-                          tooltip: 'Остановить шаг и приостановить цель',
-                          onPressed: () async {
-                            try {
-                              await controller.stop();
-                            } catch (error) {
-                              widget.appController.reportError(error);
-                            }
-                          },
-                          icon: const Icon(Icons.stop_circle_outlined),
-                        ),
-                      if (controller.activeTurnId != null &&
-                          controller.queueSupported &&
-                          !controller.goalMode)
-                        IconButton(
-                          tooltip: 'Отправить после текущего шага',
-                          onPressed:
-                              widget.appController.usable &&
-                                  controller.canSend &&
-                                  _commandQuery.isEmpty
-                              ? () => controller.send(queue: true)
-                              : null,
-                          icon: const Icon(
-                            Icons.playlist_add_rounded,
-                            size: 21,
-                          ),
-                        ),
-                      FilledButton.icon(
-                        onPressed:
-                            widget.appController.usable &&
-                                (controller.canSend || _commandQuery.isNotEmpty)
-                            ? _send
-                            : null,
-                        icon: controller.sending
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.arrow_upward_rounded, size: 18),
-                        label: Text(
-                          _commandQuery.isNotEmpty
-                              ? 'Открыть'
-                              : controller.goalMode ||
-                                    controller.activeTurnId == null
-                              ? 'Отправить'
-                              : 'Дополнить',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            _toolbar(colors),
           ],
         ),
       ),
     );
   }
+
+  Widget _toolbar(ColorScheme colors) => LayoutBuilder(
+    builder: (context, box) {
+      final settings = Row(
+        children: [
+          IconButton(
+            key: const ValueKey('fast-mode-toggle'),
+            tooltip: !controller.serviceTierKnown
+                ? 'Скорость неизвестна. Обновите чат'
+                : controller.fastMode
+                ? 'Быстрый режим включён · Вернуть обычную скорость'
+                : 'Скорость: ${controller.serviceTier == 'flex' ? 'гибкая' : 'обычная'} · Включить быстрый режим',
+            isSelected: controller.fastMode,
+            onPressed: widget.appController.usable && controller.canChangeSpeed
+                ? () async {
+                    try {
+                      await controller.setFastMode(!controller.fastMode);
+                    } catch (error) {
+                      widget.appController.reportError(error);
+                    }
+                  }
+                : null,
+            style: IconButton.styleFrom(
+              foregroundColor: colors.onSurfaceVariant,
+              backgroundColor: controller.fastMode
+                  ? colors.primaryContainer
+                  : Colors.transparent,
+            ),
+            icon: controller.speedBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.bolt_outlined, size: 22),
+            selectedIcon: Icon(
+              Icons.bolt_rounded,
+              size: 22,
+              color: colors.primary,
+            ),
+          ),
+          Expanded(child: _modelPicker(context)),
+          Flexible(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: PermissionPicker(
+                controller: controller,
+                onError: widget.appController.reportError,
+              ),
+            ),
+          ),
+        ],
+      );
+      final attachment = IconButton(
+        tooltip: 'Прикрепить файл',
+        onPressed: controller.sending
+            ? null
+            : () async {
+                try {
+                  await controller.pickFiles(widget.appController.maxFileBytes);
+                } catch (error) {
+                  widget.appController.reportError(error);
+                }
+              },
+        icon: const Icon(Icons.add_circle_outline_rounded, size: 23),
+      );
+      final buttons = <Widget>[
+        IconButton(
+          tooltip: 'Выбрать команду',
+          onPressed: controller.canControl
+              ? () => setState(() => _commands = !_commands)
+              : null,
+          icon: const Icon(Icons.terminal_rounded, size: 20),
+        ),
+        IconButton(
+          tooltip: controller.goalMode ? 'Отменить режим цели' : 'Режим цели',
+          isSelected: controller.goalMode,
+          onPressed:
+              controller.canControl &&
+                  !controller.sending &&
+                  !controller.uncertain
+              ? () {
+                  controller.setGoalMode(!controller.goalMode);
+                  _focus.requestFocus();
+                }
+              : null,
+          style: IconButton.styleFrom(
+            backgroundColor: controller.goalMode
+                ? colors.primaryContainer
+                : Colors.transparent,
+            foregroundColor: controller.goalMode
+                ? colors.onPrimaryContainer
+                : colors.onSurfaceVariant,
+          ),
+          icon: const Icon(Icons.flag_outlined, size: 21),
+          selectedIcon: const Icon(Icons.flag_rounded, size: 21),
+        ),
+        if (controller.activeTurnId != null)
+          IconButton(
+            tooltip: 'Остановить шаг и приостановить цель',
+            onPressed: () async {
+              try {
+                await controller.stop();
+              } catch (error) {
+                widget.appController.reportError(error);
+              }
+            },
+            icon: const Icon(Icons.stop_circle_outlined),
+          ),
+        if (controller.activeTurnId != null &&
+            controller.queueSupported &&
+            !controller.goalMode)
+          IconButton(
+            tooltip: 'Отправить после текущего шага',
+            onPressed:
+                widget.appController.usable &&
+                    controller.canSend &&
+                    _commandQuery.isEmpty
+                ? () => controller.send(queue: true)
+                : null,
+            icon: const Icon(Icons.playlist_add_rounded, size: 21),
+          ),
+        FilledButton.icon(
+          onPressed:
+              widget.appController.usable &&
+                  (controller.canSend || _commandQuery.isNotEmpty)
+              ? _send
+              : null,
+          icon: controller.sending
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.arrow_upward_rounded, size: 18),
+          label: Text(
+            _commandQuery.isNotEmpty
+                ? 'Открыть'
+                : controller.goalMode || controller.activeTurnId == null
+                ? 'Отправить'
+                : 'Дополнить',
+            style: const TextStyle(fontSize: 13),
+          ),
+        ),
+      ];
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final minWidth =
+          (controller.activeTurnId == null ? 520 : 610) *
+          scale.clamp(1, double.infinity);
+      if (box.maxWidth >= minWidth) {
+        return Row(
+          key: const ValueKey('single-row-tools'),
+          children: [
+            Expanded(child: settings),
+            const SizedBox(width: 8),
+            attachment,
+            ...buttons,
+          ],
+        );
+      }
+      return Column(
+        key: const ValueKey('two-row-tools'),
+        children: [
+          settings,
+          Row(
+            children: [
+              attachment,
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: buttons,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 
   Widget _modelPicker(BuildContext context) {
     final selected = widget.appController.models
@@ -1262,8 +1235,6 @@ class _ComposerState extends State<Composer> {
 
   @override
   void dispose() {
-    _stopDrop();
-    _stopPaste();
     controller.removeListener(_changed);
     _text.dispose();
     _focus.dispose();
@@ -1486,7 +1457,7 @@ class MessageTile extends StatelessWidget {
                         color: colors.onSurface,
                       ),
                       code: TextStyle(
-                        fontFamily: kIsWeb ? 'CodexLinkMono' : 'monospace',
+                        fontFamily: 'monospace',
                         fontSize: 13,
                         backgroundColor: colors.surfaceContainerHigh,
                       ),
@@ -1653,7 +1624,7 @@ class MessageTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 11,
-                      fontFamily: kIsWeb ? 'CodexLinkMono' : 'monospace',
+                      fontFamily: 'monospace',
                     ),
                   ),
             children: [
@@ -1674,7 +1645,7 @@ class MessageTile extends StatelessWidget {
                       ? output
                       : const JsonEncoder.withIndent('  ').convert(output),
                   style: const TextStyle(
-                    fontFamily: kIsWeb ? 'CodexLinkMono' : 'monospace',
+                    fontFamily: 'monospace',
                     fontSize: 12,
                     height: 1.5,
                   ),

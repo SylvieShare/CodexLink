@@ -1,39 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 
 import 'data/app_controller.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (kIsWeb) {
-    // CanvasKit's default Chinese fallback downloads Google Fonts. Keep the
-    // essential CJK font on the same host so normal Chinese UI needs no CDN.
-    final loader = FontLoader('CodexLinkSans')
-      ..addFont(_font('CodexLinkSans.woff2'));
-    final mono = FontLoader('CodexLinkMono')
-      ..addFont(_font('CodexLinkMono.woff2'));
-    final symbols = FontLoader('CodexLinkSymbols')
-      ..addFont(_font('CodexLinkSymbols.woff2'));
-    final emoji = FontLoader('CodexLinkEmoji')
-      ..addFont(_font('CodexLinkEmoji.woff2'));
-    await Future.wait([
-      loader.load(),
-      mono.load(),
-      symbols.load(),
-      emoji.load(),
-    ]);
-  }
   runApp(CodexLinkApp(controller: AppController()));
-}
-
-Future<ByteData> _font(String name) async {
-  final response = await http.get(Uri.base.resolve('/fonts/$name'));
-  if (response.statusCode != 200) throw StateError('Не удалось загрузить шрифт: $name');
-  return ByteData.sublistView(response.bodyBytes);
 }
 
 class CodexLinkApp extends StatefulWidget {
@@ -69,10 +42,6 @@ class _CodexLinkAppState extends State<CodexLinkApp>
     );
     return ThemeData(
       useMaterial3: true,
-      fontFamily: kIsWeb ? 'CodexLinkSans' : null,
-      fontFamilyFallback: kIsWeb
-          ? const ['CodexLinkSans', 'CodexLinkSymbols', 'CodexLinkEmoji']
-          : null,
       colorScheme: colors,
       brightness: brightness,
       scaffoldBackgroundColor: colors.surface,

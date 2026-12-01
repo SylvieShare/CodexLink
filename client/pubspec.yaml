@@ -1,7 +1,7 @@
 name: codex_link
-description: "Мобильный и веб-клиент для работы с чатами на компьютере."
+description: "Мобильный клиент для работы с чатами на компьютере."
 publish_to: 'none'
-version: 0.2.1+12
+version: 0.2.2+13
 
 environment:
   sdk: ^3.13.4
@@ -9,7 +9,6 @@ environment:
 dependencies:
   cupertino_icons: ^2.0.0
   file_picker: ^13.1.0
-  file_picker_web: ^4.2.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -20,7 +19,6 @@ dependencies:
   pub_semver: ^2.2.0
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
-  web: ^1.1.2
   web_socket_channel: ^3.0.3
   webview_flutter: ^4.14.1
 

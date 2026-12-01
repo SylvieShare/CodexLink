@@ -5,7 +5,7 @@ import 'api_client.dart';
 const releaseRepository = 'SylvieShare/CodexLink';
 const compiledClientVersion = String.fromEnvironment(
   'CODEXLINK_VERSION',
-  defaultValue: '0.2.1',
+  defaultValue: '0.2.2',
 );
 const serverTargets = {
   'linux-x64': 'Linux x64',
@@ -41,7 +41,6 @@ class ClientInstallation {
   final String version;
   final String platform;
   final List<String> abis;
-  bool get isWeb => platform == 'web';
 }
 
 class ServerInstallation {

@@ -58,7 +58,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
       final target = c.server?.target ?? _selectedTarget;
       final serverAsset = release?.serverAsset(target);
       final appAsset = release?.appAsset(c.client);
-      final isWeb = c.client?.isWeb == true;
       return AlertDialog(
         title: const Text('Проверить обновления'),
         content: SizedBox(
@@ -80,18 +79,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 if (c.releaseError != null) _error(c.releaseError!),
                 const SizedBox(height: 16),
                 Text(
-                  isWeb ? 'Веб-приложение' : 'Приложение',
+                  'Приложение',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 Text('Установлено: ${c.client?.version ?? 'Неизвестно'}'),
                 Text(_comparison(c.client?.version)),
                 if (c.clientError != null) _error(c.clientError!),
-                if (c.appUpdateAvailable && isWeb)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Веб-приложение обновляется вместе со шлюзом. После обновления перезагрузите страницу.'),
-                  ),
-                if (c.appUpdateAvailable && !isWeb)
+                if (c.appUpdateAvailable)
                   if (appAsset != null)
                     _download('Скачать приложение', appAsset)
                   else

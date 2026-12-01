@@ -162,7 +162,7 @@ packages:
     source: hosted
     version: "4.2.0"
   file_picker_web:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: file_picker_web
       sha256: a2288008280aabe371aff029466b3405e60838e0a1d714767488c59b926c8b8c
@@ -691,7 +691,7 @@ packages:
     source: hosted
     version: "15.4.0"
   web:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: web
       sha256: e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b

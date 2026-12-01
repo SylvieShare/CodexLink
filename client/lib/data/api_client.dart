@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -27,7 +26,7 @@ class ApiClient {
   ApiClient({http.Client? client})
     : _client = client ?? transport.createClient();
   final http.Client _client;
-  Uri base = Uri.parse(kIsWeb ? Uri.base.origin : 'http://127.0.0.1:47821');
+  Uri base = Uri.parse('http://127.0.0.1:47821');
   String? token;
 
   void configure(String address, String? secret) {
@@ -41,18 +40,15 @@ class ApiClient {
         (uri.path.isNotEmpty && uri.path != '/')) {
       throw const ApiError('Введите полный адрес сервера, например https://адрес-компьютера');
     }
-    if (kIsWeb && uri.origin != Uri.base.origin) {
-      throw const ApiError('Откройте веб-приложение по адресу шлюза.');
-    }
     base = Uri.parse(uri.origin);
-    token = kIsWeb ? null : secret;
+    token = secret;
   }
 
   Uri uri(String path, [Map<String, String>? query]) =>
       base.replace(path: path, queryParameters: query);
   Map<String, String> get headers => {
     'Content-Type': 'application/json',
-    if (!kIsWeb && token != null) 'Authorization': 'Bearer $token',
+    if (token != null) 'Authorization': 'Bearer $token',
   };
 
   Future<dynamic> request(
@@ -96,13 +92,9 @@ class ApiClient {
   }
 
   Future<void> login(String secret) async {
-    if (kIsWeb) {
-      await request('POST', '/api/auth/session', body: {'token': secret});
-    } else {
-      token = secret;
-      await request('GET', '/api/status');
-      await transport.saveToken(secret);
-    }
+    token = secret;
+    await request('GET', '/api/status');
+    await transport.saveToken(secret);
   }
 
   Future<http.Response> getFile(Uri uri) async {

@@ -27,8 +27,7 @@ void main() {
         ..connection = app.ConnectionState.connected
         ..projects = [
           {'id': 'p', 'name': 'Мой проект'},
-        ]
-        ..projectId = 'p';
+        ];
   testWidgets('external image waits for a tap on desktop', (t) async {
     final c = controller();
     addTearDown(c.dispose);
@@ -111,13 +110,13 @@ void main() {
       };
       await t.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: AccountPanel(controller: c)),
+          home: Scaffold(body: LimitsPanel(controller: c)),
         ),
       );
       expect(find.text('5 часов'), findsNothing);
       expect(find.text('Недельный лимит'), findsOneWidget);
-      expect(find.text('—'), findsOneWidget);
-      expect(find.text('1234'), findsOneWidget);
+      expect(find.text('20%'), findsOneWidget);
+      expect(find.text('1234'), findsNothing);
       expect(t.takeException(), isNull);
     },
   );
@@ -158,6 +157,17 @@ void main() {
         );
         await t.pump();
         expect(t.takeException(), isNull);
+        expect(find.byKey(const ValueKey('weekly-limit-ring')), findsOneWidget);
+        expect(find.text('Контекст: нет данных'), findsOneWidget);
+        expect(find.textContaining('Токены:'), findsNothing);
+        expect(find.byKey(ValueKey(size.width > 700 ? 'single-row-tools' : 'two-row-tools')), findsOneWidget);
+        final settingsY = t.getCenter(find.byKey(const ValueKey('fast-mode-toggle'))).dy;
+        final actionsY = t.getCenter(find.byTooltip('Прикрепить файл')).dy;
+        if (size.width > 700) {
+          expect((actionsY - settingsY).abs(), lessThan(2));
+        } else {
+          expect(actionsY, greaterThan(settingsY));
+        }
         expect(find.byType(TextField), findsOneWidget);
         await t.enterText(find.byType(TextField), 'Проверь код');
         await t.pump();

@@ -48,12 +48,12 @@ void main() {
   });
 
   test(
-    'late project response cannot replace a newly selected project',
+    'late search response cannot replace a newer search',
     () async {
       final first = Completer<http.Response>();
       final api = ApiClient(
         client: MockClient((r) async {
-          if (r.url.queryParameters['projectId'] == 'first') {
+          if (r.url.queryParameters['search'] == 'first') {
             return first.future;
           }
           return http.Response(
@@ -67,11 +67,11 @@ void main() {
         }),
       );
       final app = AppController(api: api)..authenticated = true;
-      final pending = app.selectProject('first');
-      await app.selectProject('second');
+      final pending = app.searchThreads('first');
+      await app.searchThreads('second');
       first.complete(http.Response('{"data":[{"id":"first-thread"}]}', 200));
       await pending;
-      expect(app.projectId, 'second');
+      expect(app.threadSearch, 'second');
       expect(app.threads.single['id'], 'second-thread');
       app.dispose();
     },

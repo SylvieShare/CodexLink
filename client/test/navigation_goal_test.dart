@@ -35,6 +35,7 @@ void main() {
         'id': 'thread-$i',
         'preview': 'Чат $i',
         'cwd': '/workspace/project',
+        'projectId': 'p',
         'updatedAt': 1792756800,
       },
     );
@@ -50,7 +51,7 @@ void main() {
               size: size,
               textScaler: TextScaler.linear(1.2),
             ),
-            child: HomeScreen(controller: c),
+            child: ListenableBuilder(listenable: c, builder: (_, _) => HomeScreen(controller: c)),
           ),
         ),
       );
@@ -62,14 +63,12 @@ void main() {
       expect(find.byTooltip('Создать чат').hitTestable(), findsOneWidget);
       expect(t.takeException(), isNull);
     }
-    await t.tap(find.byTooltip('Показать: Все чаты компьютера'));
+    await t.tap(find.text('Тестовый проект'));
     await t.pumpAndSettle();
-    expect(
-      find.widgetWithText(CheckedPopupMenuItem<String>, 'Тестовый проект').hitTestable(),
-      findsOneWidget,
-    );
-    await t.tapAt(const Offset(5, 400));
+    expect(find.text('Чат 0'), findsNothing);
+    await t.tap(find.text('Тестовый проект'));
     await t.pumpAndSettle();
+    expect(find.text('Чат 0'), findsOneWidget);
     await t.tap(find.byTooltip('Действия с чатами'));
     await t.pumpAndSettle();
     expect(find.text('Новая цель').hitTestable(), findsOneWidget);
@@ -77,10 +76,10 @@ void main() {
     expect(find.text('Обновить список').hitTestable(), findsOneWidget);
     await t.tapAt(const Offset(5, 450));
     await t.pumpAndSettle();
-    await t.tap(find.text('Аккаунт и расход'));
+    await t.tap(find.byKey(const ValueKey('weekly-limit-footer')));
     await t.pumpAndSettle();
-    expect(find.text('Расход аккаунта'), findsOneWidget);
-    expect(find.text('Токены за сегодня'), findsOneWidget);
+    expect(find.text('Лимиты использования'), findsOneWidget);
+    expect(find.text('Токены за сегодня'), findsNothing);
     expect(t.takeException(), isNull);
     // Search remains usable when browser chrome and keyboard reduce the height.
     await t.pumpWidget(const SizedBox.shrink());

@@ -142,7 +142,7 @@ class TaskNotificationController extends ChangeNotifier {
     try {
       await platform.notificationSettings();
     } catch (_) {
-      warning = 'Не удалось открыть настройки уведомлений. Проверьте разрешения браузера или системы';
+      warning = 'Не удалось открыть настройки уведомлений. Проверьте системные разрешения';
       _notify();
     }
   }

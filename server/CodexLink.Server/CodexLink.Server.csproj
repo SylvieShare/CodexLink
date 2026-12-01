@@ -9,7 +9,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Authors>CodexLink contributors</Authors>
     <RepositoryUrl>https://github.com/SylvieShare/CodexLink</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -41,7 +41,6 @@
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-musl-'))">
     <DirectPInvoke Include="libc" />
   </ItemGroup>
-  <Import Project="FlutterWeb.targets" />
   <Import Project="Sdk.targets" Sdk="StuDev.AotAnywhere" Condition="'$(UseNativeAotToolchain)' != 'true'" />
   <Import Project="WindowsX64Cross.targets" />
 </Project>

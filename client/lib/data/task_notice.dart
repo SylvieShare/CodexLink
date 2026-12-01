@@ -56,6 +56,5 @@ class TaskNotificationSettings {
   final String connection;
   final String? error;
   bool get android => platform == 'android';
-  bool get browser => platform == 'browser';
-  bool get available => android || browser;
+  bool get available => android;
 }

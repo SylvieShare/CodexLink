@@ -10,9 +10,7 @@ using CodexLink.Server.Web;
 
 var configuration = await Configuration.LoadOrManageAsync(args);
 if (configuration is null) return;
-// Optional external root is only for deliberate frontend development overrides.
-var webRoot = Environment.GetEnvironmentVariable("CODEXLINK_WEB_ROOT");
-var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], WebRootPath = Directory.Exists(webRoot) ? webRoot : null });
+var builder = WebApplication.CreateSlimBuilder();
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.WebHost.UseUrls(configuration.Value.ListenUrl);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = Math.Max(1024 * 1024, configuration.Value.MaxFileBytes));
@@ -218,20 +216,5 @@ app.MapGet("/api/notifications", (string? epoch, long? after, TaskNotifications 
 app.MapGet("/api/notifications/events", (HttpContext context, TaskNotifications notifications) => notifications.StreamAsync(context))
     .WithSummary("Receive task completion notifications and reconnect cursors as server-sent events");
 app.MapGet("/health", () => TypedResults.Text("ok"));
-if (Directory.Exists(webRoot))
-{
-    app.UseDefaultFiles();
-    app.UseStaticFiles(new StaticFileOptions
-    {
-        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
-            context.File.Name is "index.html" or "flutter_bootstrap.js" or "flutter_service_worker.js" or "main.dart.js" or "flutter.js" or "version.json" or "manifest.json" ? "no-cache" : "public,max-age=3600"
-    });
-    app.MapFallbackToFile("index.html");
-}
-else
-{
-    var embedded = new EmbeddedWeb();
-    app.MapFallback("/{**path}", embedded.ServeAsync);
-}
 app.Lifetime.ApplicationStarted.Register(() => StartupInfo.Print(configuration));
 await app.RunAsync();

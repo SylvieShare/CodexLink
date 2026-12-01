@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Native AOT/embedded-web archives and signed Android APKs locally."""
+"""Build Native AOT gateway archives and signed Android APKs locally."""
 
 import argparse
 import hashlib
@@ -41,7 +41,7 @@ def verify_static(binary):
     print('ldd:', (result.stdout + result.stderr).strip(), flush=True)
 
 
-def publish_musl(rid, publish, version, web):
+def publish_musl(rid, publish, version):
     arch = 'amd64' if rid.endswith('-x64') else 'arm64'
     image = 'codexlink-musl-build:' + arch
     run('docker', 'build', '--platform', 'linux/' + arch, '-t', image,
@@ -60,7 +60,6 @@ def publish_musl(rid, publish, version, web):
     publish.mkdir(parents=True, exist_ok=True)
     command = ['docker', 'run', '--rm', '--platform', 'linux/' + arch,
                '--mount', f'type=bind,src={source},dst=/src',
-               '--mount', f'type=bind,src={web},dst=/web,readonly',
                '--mount', f'type=bind,src={publish},dst=/out',
                '--mount', f'type=bind,src={cache},dst=/tmp/nuget',
                '-e', 'NUGET_PACKAGES=/tmp/nuget', '-e', 'DOTNET_CLI_HOME=/tmp/dotnet']
@@ -72,7 +71,7 @@ def publish_musl(rid, publish, version, web):
         # This limits only the build process, never the shipped server.
         command += ['-e', 'DOTNET_PROCESSOR_COUNT=1']
     command += [image, 'dotnet', 'publish', '/src/server/CodexLink.Server', '-c', 'Release',
-                '-r', rid, '-p:UseNativeAotToolchain=true', '-p:PrebuiltFlutterWebDirectory=/web',
+                '-r', rid, '-p:UseNativeAotToolchain=true',
                 '-p:Version=' + version, '-o', '/out']
     if emulated_arm:
         command += ['-p:IlcSingleThreaded=true']
@@ -80,7 +79,7 @@ def publish_musl(rid, publish, version, web):
     verify_static(publish / 'CodexLink.Server')
 
 
-def package_server(rid, publish, output, version, use_upx, web=None):
+def package_server(rid, publish, output, version, use_upx):
     archive_rid = rid.replace('linux-musl-', 'linux-').replace('win-', 'windows-')
     name = f'CodexLink-v{version}-{archive_rid}'
     executable = 'CodexLink.Server.exe' if rid.startswith('win-') else 'CodexLink.Server'
@@ -108,23 +107,18 @@ def package_server(rid, publish, output, version, use_upx, web=None):
             ('deploy/access-token.example.txt', 'access-token.example.txt'),
             ('LICENSE', 'LICENSE'),
             ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
-            ('client/assets/fonts/Roboto_LICENSE.txt', 'licenses/Roboto_LICENSE.txt'),
-            ('client/web/fonts/OFL.txt', 'licenses/Noto_OFL.txt'),
-            ('client/web/fonts/README.txt', 'licenses/Noto_README.txt'),
         ]:
             target_path = stage / target
             target_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / source, target_path)
         shutil.copytree(ROOT / 'deploy/licenses', stage / 'licenses', dirs_exist_ok=True)
-        web = web or ROOT / f'server/CodexLink.Server/obj/Release/net10.0/{rid}/flutter-web'
-        shutil.copyfile(web / 'assets/NOTICES', stage / 'licenses/Flutter-NOTICES.txt')
         if rid.startswith('linux-'):
             for service in ('codexlink.service', 'codexlink.system.service', 'install-systemd.sh'):
                 shutil.copyfile(ROOT / 'deploy' / service, stage / service)
                 (stage / service).chmod(0o755 if service.endswith('.sh') else 0o644)
         info = {
             'version': version, 'runtimeIdentifier': rid, 'nativeAot': True,
-            'embeddedWeb': True, 'optimizationPreference': 'Size',
+            'embeddedWeb': False, 'optimizationPreference': 'Size',
             'staticExecutable': rid.startswith('linux-musl-'),
             'invariantGlobalization': rid.startswith('linux-musl-'),
             'upx': compressed, 'uncompressedBytes': unpacked,
@@ -168,25 +162,22 @@ def main():
     if not args.no_upx and any(r != 'win-arm64' for r in rids) and not shutil.which('upx'):
         parser.error('Install UPX, or explicitly use --no-upx.')
     client = ROOT / 'client'
-    run('flutter', '--no-version-check', 'pub', 'get', cwd=client)
-    if not args.skip_checks:
-        run('flutter', '--no-version-check', 'analyze', cwd=client)
-        run('flutter', '--no-version-check', 'test', cwd=client)
+    if args.android:
+        run('flutter', '--no-version-check', 'pub', 'get', cwd=client)
+        if not args.skip_checks:
+            run('flutter', '--no-version-check', 'analyze', cwd=client)
+            run('flutter', '--no-version-check', 'test', cwd=client)
     output = ROOT / 'artifacts' / f'v{version}'
     output.mkdir(parents=True, exist_ok=True)
     assets, builds = [], []
-    web = ROOT / '.local' / f'release-v{version}' / 'flutter-web'
-    run('flutter', '--no-version-check', 'build', 'web', '--release',
-        '--no-web-resources-cdn', '--build-name=' + version,
-        '--dart-define=CODEXLINK_VERSION=' + version, '--output', web, cwd=client)
     for rid in rids:
         publish = ROOT / '.local' / f'release-v{version}' / rid
         if rid.startswith('linux-musl-'):
-            publish_musl(rid, publish, version, web)
+            publish_musl(rid, publish, version)
         else:
             run('dotnet', 'publish', ROOT / 'server/CodexLink.Server', '-c', 'Release', '-r', rid,
-                '-p:Version=' + version, '-p:PrebuiltFlutterWebDirectory=' + str(web), '-o', publish)
-        archive, info = package_server(rid, publish, output, version, not args.no_upx, web)
+                '-p:Version=' + version, '-o', publish)
+        archive, info = package_server(rid, publish, output, version, not args.no_upx)
         assets.append(archive)
         builds.append(info)
     if args.android:

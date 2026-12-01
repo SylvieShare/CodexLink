@@ -73,7 +73,7 @@ def main():
                 expected_arch = {'x86_64':'x64', 'AMD64':'x64', 'aarch64':'arm64', 'ARM64':'arm64'}[platform.machine()]
                 assert version['platform'] == expected_platform and version['architecture'] == expected_arch
                 assert version['packageTarget'] == f'{expected_platform}-{expected_arch}'
-                assert version['version'] == json.loads(request('/version.json', auth=False)[2])['version']
+                assert isinstance(version['version'], str) and version['version']
                 assert json.loads(request('/api/status')[2])['codex'] == 'idle'
                 assert json.loads(request('/api/runtime/start', {})[2])['codex'] == 'ready'
                 try:
@@ -81,10 +81,11 @@ def main():
                     raise AssertionError('Unauthenticated API request succeeded')
                 except urllib.error.HTTPError as error:
                     assert error.code == 401
-                for path, mime in [('/', 'text/html'), ('/canvaskit/canvaskit.wasm', 'application/wasm'),
-                                   ('/fonts/CodexLinkSans.woff2', 'font/woff2'), ('/task-notifications.js', 'javascript')]:
-                    status, headers, content = request(path, auth=False)
-                    assert status == 200 and mime in headers['Content-Type'] and content
+                try:
+                    request('/', auth=False)
+                    raise AssertionError('Unexpected browser client')
+                except urllib.error.HTTPError as error:
+                    assert error.code == 404
                 status, _, body = request('/api/threads', {'projectId': 'codex-project'})
                 assert status == 201
                 thread = json.loads(body)['thread']['id']
@@ -205,7 +206,7 @@ def main():
                 assert json.loads(request('/api/threads?archived=true')[2])['data'][0]['id'] == thread
                 request(f'/api/threads/{thread}/unarchive', {})
                 assert json.loads(request(f'/api/threads/{thread}/items')[2])['data'] == history
-                print('PASS: initialize, token digest, native child process, authentication, embedded Web/CanvasKit/CJK font/notification worker, four permission modes, automatic idle-start/active-queue, notification JSON/SSE and question preview/resolution, native question replies, asynchronous question history/steer, native input queue/list/withdraw/send-now, thread close/unload/reopen/archive/restore')
+                print('PASS: initialize, token digest, native child process, authentication, API-only gateway, four permission modes, automatic idle-start/active-queue, notification JSON/SSE and question preview/resolution, native question replies, asynchronous question history/steer, native input queue/list/withdraw/send-now, thread close/unload/reopen/archive/restore')
             except Exception:
                 # The isolated fake-Codex run has no account credentials. Redact
                 # its generated gateway token before exposing startup failures.

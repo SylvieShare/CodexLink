@@ -23,12 +23,6 @@ Future<void> saveToken(String? token) => token == null
     ? _secure.delete(key: 'access_token')
     : _secure.write(key: 'access_token', value: token);
 
-void Function() registerFileDrop(void Function(List<PlatformFile>) onDrop) =>
-    () {};
-void Function() registerFilePaste(
-  void Function(List<PlatformFile>) onPaste, {
-  required bool Function() enabled,
-}) => () {};
 void releaseFile(PlatformFile file) {}
 
 Future<http.Response> uploadFile({

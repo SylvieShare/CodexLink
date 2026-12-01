@@ -36,7 +36,7 @@ public static class StartupInfo
         var wildcard = listen.Host is "0.0.0.0" or "[::]" or "::";
         var addresses = wildcard ? LocalAddresses().Where(a => listen.Host != "0.0.0.0" || a.AddressFamily == AddressFamily.InterNetwork)
             .Select(a => new UriBuilder(listen.Scheme, a.ToString(), listen.Port).Uri.AbsoluteUri).ToArray() : [listen.AbsoluteUri];
-        Console.WriteLine("\nАдрес веб-приложения CodexLink: ");
+        Console.WriteLine("\nАдрес шлюза CodexLink: ");
         foreach (var address in addresses) Console.WriteLine("  " + address);
         if (config.Value.PublicOrigin is { } origin) Console.WriteLine("  " + origin);
         var file = Path.Combine(config.DataDirectory, "access-token.txt");

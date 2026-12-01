@@ -22,7 +22,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _showConversation = false;
-  String? _revealedThreadId;
   MaterialPageRoute<void>? _conversationRoute;
   final _search = TextEditingController();
   final _threadScroll = ScrollController();
@@ -125,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _enterConversation() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
       setState(() => _showConversation = true);
       return;
     }
@@ -262,6 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _sidebar(BuildContext context, {required bool compact}) {
+    final entries = controller.projectGroups.entries(controller.threads, controller.hiddenGroups);
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surfaceContainerLow,
@@ -341,37 +341,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: DropdownButtonFormField<String>(
-                key: ValueKey(controller.projectId),
-                initialValue: controller.projectId ?? '',
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Область поиска',
-                  prefixIcon: Icon(Icons.folder_outlined),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                ),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Все чаты компьютера')),
-                  ...controller.projects.map(
-                    (p) => DropdownMenuItem(
-                      value: p['id'] as String,
-                      child: Text(
-                        p['name'] as String,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-                onChanged: (value) => _perform(
-                  () => controller.selectProject(value == '' ? null : value),
-                ),
-              ),
-            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
               child: TextField(
@@ -455,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : controller.loadingThreads
                                     ? 'Чтение чатов компьютера…'
                                     : controller.threadListError ??
-                                          'Чаты не найдены\nИзмените область поиска или сбросьте запрос',
+                                          'Чаты не найдены',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
@@ -472,10 +441,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       itemCount:
-                          controller.threads.length +
+                          entries.length +
                           (controller.threadCursor == null ? 0 : 1),
                       itemBuilder: (context, index) {
-                        if (index == controller.threads.length) {
+                        if (index == entries.length) {
                           if (controller.threadListError != null) {
                             return TextButton.icon(
                               onPressed: () =>
@@ -499,7 +468,28 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           );
                         }
-                        final thread = controller.threads[index];
+                        final entry = entries[index];
+                        final thread = entry.thread;
+                        if (thread == null) {
+                          final group = entry.group;
+                          final expanded = !controller.hiddenGroups.contains(group.key);
+                          return Semantics(
+                            expanded: expanded,
+                            child: InkWell(
+                              key: ValueKey('group-${group.key}'),
+                              onTap: () => _perform(() => controller.toggleGroup(group.key)),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                                child: Row(children: [
+                                  Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 20),
+                                  const SizedBox(width: 6),
+                                  Expanded(child: Text(group.name,
+                                    style: Theme.of(context).textTheme.titleSmall)),
+                                ]),
+                              ),
+                            ),
+                          );
+                        }
                         final selected =
                             controller.conversation.threadId == thread['id'];
                         final title = threadTitle(thread);
@@ -513,16 +503,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             id: id,
                             title: title,
                             subtitle:
-                                '${threadLocation(thread)} · ${threadSourceLabel(thread)}\n${_time(thread['updatedAt'])}',
+                                '${entry.group.key == 'unassigned' ? threadLocation(thread) : threadSourceLabel(thread)} · ${_time(thread['updatedAt'])}',
                             running: active,
                             closing: thread['closePending'] == true,
                             selected: selected,
                             archived: controller.archivedThreads,
-                            revealed: _revealedThreadId == id,
                             busy: controller.threadActionBusy(id),
-                            onReveal: (open) => setState(
-                              () => _revealedThreadId = open ? id : null,
-                            ),
                             onOpen: () => _select(id),
                             onArchive:
                                 controller.usable &&
@@ -553,10 +539,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const Divider(height: 1),
-          if (compact)
-            _mobileFooter(context)
-          else ...[
-            _accountCard(context),
+          WeeklyUsage(controller: controller),
+          if (!compact) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 12, 10),
               child: Row(
@@ -597,10 +581,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _mobileHeader(BuildContext context) {
-    final project = controller.projects
-        .where((p) => p['id'] == controller.projectId)
-        .firstOrNull;
-    final scope = project?['name'] as String? ?? 'Все чаты компьютера';
     return Column(
       children: [
         Padding(
@@ -686,157 +666,26 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 6, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  decoration: InputDecoration(
-                    hintText: project == null ? 'Поиск по названию' : 'Поиск · $scope',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                  ),
-                  onChanged: (value) {
-                    _searchDebounce?.cancel();
-                    _searchDebounce = Timer(
-                      const Duration(milliseconds: 350),
-                      () => controller.searchThreads(value),
-                    );
-                  },
-                  onSubmitted: (value) {
-                    _searchDebounce?.cancel();
-                    controller.searchThreads(value);
-                  },
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Показать: $scope',
-                initialValue: controller.projectId ?? '',
-                icon: Badge(
-                  isLabelVisible: controller.projectId != null,
-                  child: const Icon(Icons.filter_list_rounded),
-                ),
-                onSelected: (value) => _perform(
-                  () => controller.selectProject(value == '' ? null : value),
-                ),
-                itemBuilder: (_) => [
-                  CheckedPopupMenuItem(
-                    value: '',
-                    checked: controller.projectId == null,
-                    child: const Text('Все чаты компьютера'),
-                  ),
-                  ...controller.projects.map(
-                    (p) => CheckedPopupMenuItem<String>(
-                      value: p['id'] as String,
-                      checked: controller.projectId == p['id'],
-                      child: Text(
-                        p['name'] as String,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: TextField(
+            controller: _search,
+            decoration: const InputDecoration(hintText: 'Поиск по названию',
+              prefixIcon: Icon(Icons.search_rounded), isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12)),
+            onChanged: (value) {
+              _searchDebounce?.cancel();
+              _searchDebounce = Timer(const Duration(milliseconds: 350), () => controller.searchThreads(value));
+            },
+            onSubmitted: (value) {
+              _searchDebounce?.cancel();
+              controller.searchThreads(value);
+            },
           ),
         ),
       ],
     );
   }
 
-  Widget _mobileFooter(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Row(
-      children: [
-        Expanded(child: ConnectionIndicator(controller: controller)),
-        Flexible(
-          flex: 2,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () => showAccountPanel(context, controller),
-              icon: const Icon(Icons.account_circle_outlined, size: 20),
-              label: const Text('Аккаунт и расход', maxLines: 1, overflow: TextOverflow.ellipsis),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _accountCard(BuildContext context) {
-    final account = asMap(asMap(controller.accountUsage['account'])['account']);
-    final tokens = asMap(controller.accountUsage['tokens']);
-    final summary = asMap(tokens['summary']);
-    final today = asMaps(tokens['dailyUsageBuckets'])
-        .where((b) => b['startDate'] == controller.accountUsage['today'])
-        .firstOrNull;
-    return InkWell(
-      onTap: () => showAccountPanel(context, controller),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.account_circle_outlined, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    account['email'] as String? ?? 'Аккаунт на компьютере',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, size: 17),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _smallStat(
-                    'Токены за сегодня',
-                    compactNumber(today?['tokens'] as num?),
-                  ),
-                ),
-                Expanded(
-                  child: _smallStat(
-                    'Всего токенов',
-                    compactNumber(summary['lifetimeTokens'] as num?),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _smallStat(String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: const TextStyle(fontSize: 11)),
-      const SizedBox(height: 3),
-      Text(
-        value,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
-      ),
-    ],
-  );
   String _time(dynamic seconds) {
     if (seconds is! num) return 'Работа ещё не началась';
     final date = DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000)
@@ -952,7 +801,6 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   const SizedBox(height: 36),
                   TextField(
                     controller: _address,
-                    readOnly: kIsWeb,
                     keyboardType: TextInputType.url,
                     autocorrect: false,
                     decoration: const InputDecoration(

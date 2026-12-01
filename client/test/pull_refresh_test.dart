@@ -102,7 +102,6 @@ void main() {
     c.projects = [
       {'id': 'project', 'name': 'Фильтр проектов'},
     ];
-    c.projectId = 'project';
     c.threadSearch = 'Совпадение';
     c.archivedThreads = true;
     c.threadCursor = 'old-cursor';
@@ -116,7 +115,6 @@ void main() {
     await pull(t);
     expect(calls, hasLength(2));
     expect(calls.last.url.queryParameters, {
-      'projectId': 'project',
       'search': 'Совпадение',
       'archived': 'true',
     });
@@ -149,7 +147,6 @@ void main() {
     expect(c.threads, hasLength(30));
     expect(c.threads.any((thread) => thread['id'] == 'stale'), isFalse);
     expect(c.threadCursor, 'fresh-cursor');
-    expect(c.projectId, 'project');
     expect(c.threadSearch, 'Совпадение');
     expect(c.archivedThreads, isTrue);
     expect(c.conversation.threadId, 'old-0');

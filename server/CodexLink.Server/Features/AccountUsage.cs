@@ -37,6 +37,17 @@ public sealed class AccountUsage
                 else if (method == "account/rateLimits/updated")
                 {
                     _limitsVersion++;
+                    // An update can describe a single model-specific limit. Preserve the
+                    // account's other windows in both the cached snapshot and the live event.
+                    if (payload is JsonObject update && update["rateLimits"] is JsonObject changed &&
+                        update["rateLimitsByLimitId"] is null)
+                    {
+                        var byId = _limits?["rateLimitsByLimitId"]?.DeepClone() as JsonObject ?? new JsonObject();
+                        if (_limits?["rateLimits"] is JsonObject previous)
+                            byId[previous.String("limitId") ?? "codex"] = previous.DeepClone();
+                        byId[changed.String("limitId") ?? "codex"] = changed.DeepClone();
+                        update["rateLimitsByLimitId"] = byId;
+                    }
                     _limits = payload.Copy(); _limitsAt = DateTimeOffset.UtcNow;
                     _limitsError = null;
                 }

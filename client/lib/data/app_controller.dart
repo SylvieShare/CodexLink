@@ -1,3 +1,4 @@
+import 'project_groups.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -49,14 +50,31 @@ class AppController extends ChangeNotifier {
   bool busy = false;
   bool dark = false;
   bool initialized = false;
-  String address = kIsWeb ? Uri.base.origin : 'http://127.0.0.1:47821';
-  List<JsonMap> projects = [];
+  String address = 'http://127.0.0.1:47821';
+  ProjectGroups projectGroups = ProjectGroups([]);
+  List<JsonMap> get projects => projectGroups.uniqueProjects;
+  set projects(List<JsonMap> value) => projectGroups = ProjectGroups(value);
+
+  Set<String> collapsedGroups = {};
+  final Set<String> _collapsedSearchGroups = {};
+  Set<String> get hiddenGroups => threadSearch.isEmpty ? collapsedGroups : _collapsedSearchGroups;
+
+  Future<void> toggleGroup(String key) async {
+    final groups = hiddenGroups;
+    if (!groups.remove(key)) groups.add(key);
+    notifyListeners();
+    if (threadSearch.isEmpty) {
+      final prefKey = 'collapsed_groups:${api.base.origin}';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(prefKey, groups.toList());
+    }
+  }
   int _projectsGeneration = 0;
+  int _limitsRevision = 0;
   List<JsonMap> threads = [];
   List<JsonMap> models = [];
   JsonMap status = {};
   JsonMap accountUsage = {};
-  String? projectId;
   String? threadCursor;
   bool archivedThreads = false;
   String threadSearch = '';
@@ -102,10 +120,10 @@ class AppController extends ChangeNotifier {
     try {
       final preferences = await SharedPreferences.getInstance();
       dark = preferences.getBool('dark') ?? false;
-      if (!kIsWeb) address = preferences.getString('server_address') ?? address;
+      address = preferences.getString('server_address') ?? address;
       final token = await transport.loadToken();
       api.configure(address, token);
-      if (kIsWeb || token != null) await _loadSession();
+      if (token != null) await _loadSession();
     } catch (exception) {
       if (exception is ApiError && exception.status == 401) {
         connection = ConnectionState.loginRequired;
@@ -138,7 +156,6 @@ class AppController extends ChangeNotifier {
     threads = [];
     models = [];
     accountUsage = {};
-    projectId = null;
     busy = true;
     connection = ConnectionState.connecting;
     notifyListeners();
@@ -147,7 +164,7 @@ class AppController extends ChangeNotifier {
       await api.login(token);
       address = api.base.origin;
       final preferences = await SharedPreferences.getInstance();
-      if (!kIsWeb) await preferences.setString('server_address', address);
+      await preferences.setString('server_address', address);
       await _loadSession();
     } catch (exception) {
       reportError(exception);
@@ -162,6 +179,9 @@ class AppController extends ChangeNotifier {
     status = asMap(await api.request('GET', '/api/status'));
     conversation.queueSupported = status['queuedMessages'] == true;
     conversation.automaticInputSupported = status['automaticInput'] == true;
+    final prefs = await SharedPreferences.getInstance();
+    collapsedGroups = (prefs.getStringList('collapsed_groups:${api.base.origin}') ?? []).toSet();
+    _collapsedSearchGroups.clear();
     authenticated = true;
     unawaited(updates.check());
     await _configureNotifications();
@@ -218,7 +238,6 @@ class AppController extends ChangeNotifier {
       return;
     }
     final generation = ++_threadListGeneration;
-    final selectedProject = projectId;
     final eventRevision = _threadEventRevision;
     loadingThreads = true;
     threadListError = null;
@@ -230,7 +249,6 @@ class AppController extends ChangeNotifier {
           'GET',
           '/api/threads',
           query: {
-            'projectId': ?selectedProject,
             if (more && threadCursor != null) 'cursor': threadCursor!,
             if (threadSearch.isNotEmpty) 'search': threadSearch,
             'archived': '$archivedThreads',
@@ -394,13 +412,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> selectProject(String? value) async {
-    projectId = value;
-    threads = [];
-    threadCursor = null;
-    await loadThreads();
-  }
-
   Future<void> loadProjects() async {
     final generation = ++_projectsGeneration;
     final result = asMaps(await api.request('GET', '/api/projects'));
@@ -408,10 +419,6 @@ class AppController extends ChangeNotifier {
       return;
     }
     projects = result;
-    if (projectId != null && !projects.any((p) => p['id'] == projectId)) {
-      projectId = null;
-      unawaited(loadThreads());
-    }
     notifyListeners();
   }
 
@@ -428,7 +435,7 @@ class AppController extends ChangeNotifier {
       ),
     );
     final project = asMap(result['project']);
-    projects = [...projects.where((p) => p['id'] != project['id']), project];
+    projects = [...projectGroups.projects.where((p) => p['id'] != project['id']), project];
     notifyListeners();
     return project;
   }
@@ -462,6 +469,7 @@ class AppController extends ChangeNotifier {
           as String;
 
   Future<void> searchThreads(String value) async {
+    _collapsedSearchGroups.clear();
     threadSearch = value.trim();
     threadCursor = null;
     await loadThreads();
@@ -504,7 +512,6 @@ class AppController extends ChangeNotifier {
         ),
       );
       archivedThreads = false;
-      projectId = project;
       threadSearch = '';
       await selectThread(asMap(response['thread'])['id'] as String);
       await loadThreads();
@@ -661,6 +668,7 @@ class AppController extends ChangeNotifier {
     } else if (method == 'project/changed') {
       unawaited(loadProjects().catchError(reportError));
     } else if (method == 'account/rateLimits/updated') {
+      _limitsRevision++;
       accountUsage = {
         ...accountUsage,
         'rateLimits': parameters,
@@ -817,6 +825,7 @@ class AppController extends ChangeNotifier {
     }
     _usageLoading = true;
     final accountGeneration = _accountGeneration;
+    final limitsRevision = _limitsRevision;
     try {
       final origin = api.base.origin;
       final result = asMap(
@@ -832,7 +841,14 @@ class AppController extends ChangeNotifier {
           accountGeneration != _accountGeneration) {
         return;
       }
-      accountUsage = result;
+      accountUsage = {
+        ...result,
+        if (limitsRevision != _limitsRevision) ...{
+          'rateLimits': accountUsage['rateLimits'],
+          'limitsUpdatedAt': accountUsage['limitsUpdatedAt'],
+          'limitsError': accountUsage['limitsError'],
+        },
+      };
       notifyListeners();
     } catch (exception) {
       if (!authenticated ||
@@ -864,7 +880,6 @@ class AppController extends ChangeNotifier {
     _threadActions.clear();
     _threadChanges.clear();
     await notifications.clear();
-    if (kIsWeb) await api.request('DELETE', '/api/auth/session');
     await transport.saveToken(null);
     authenticated = false;
     _threadListGeneration++;
@@ -874,7 +889,6 @@ class AppController extends ChangeNotifier {
     threads = [];
     models = [];
     accountUsage = {};
-    projectId = null;
     _epoch = null;
     _sequence = 0;
     _buffer.clear();

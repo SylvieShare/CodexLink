@@ -515,25 +515,20 @@ class IntegrationFeatureTests(GatewayFixture):
         self.assertEqual(self.request('GET', f'/api/threads/{tid}/file?path=../secret')[0], 403)
         self.assertTrue(any(x['item'].get('phase')=='commentary' for x in history))
 
-    def test_web_is_embedded_with_correct_types_and_no_sidecar(self):
-        code, html, _ = self.request('GET', '/', raw=True, auth=False)
-        self.assertEqual(code, 200)
-        self.assertIn(b'flutter_bootstrap.js', html)
-        code, js, headers = self.request('GET', '/main.dart.js', raw=True, auth=False)
-        self.assertEqual(code, 200)
-        self.assertIn('javascript', headers['Content-Type'])
-        self.assertGreater(len(js), 100000)
-        self.assertEqual(headers['Cache-Control'], 'no-cache')
-        code, data, headers = self.request('GET', '/canvaskit/canvaskit.wasm', raw=True, auth=False)
-        self.assertEqual(code, 200)
-        self.assertEqual(headers['Content-Type'], 'application/wasm')
-        self.assertTrue(data.startswith(b'\0asm'))
-        for font in ['CodexLinkSans', 'CodexLinkMono', 'CodexLinkSymbols', 'CodexLinkEmoji']:
-            code, data, headers = self.request('GET', f'/fonts/{font}.woff2', raw=True, auth=False)
-            self.assertEqual(code, 200)
-            self.assertEqual(headers['Content-Type'], 'font/woff2')
-            self.assertTrue(data.startswith(b'wOF2'))
+    def test_model_limit_event_keeps_weekly_account_window(self):
+        path = "/api/account/usage"
+        original = self.request("GET", path)[1]["rateLimits"]["rateLimits"]["secondary"]
+        self.assertEqual(original["windowDurationMins"], 10080)
+        thread = self.create()
+        self.send(thread, "update secondary limit")
+        self.until(lambda: "extra" in self.request("GET", path)[1]["rateLimits"].get("rateLimitsByLimitId", {}))
+        buckets = self.request("GET", path)[1]["rateLimits"]["rateLimitsByLimitId"]
+        self.assertEqual(buckets["codex"]["secondary"], original)
+        self.assertEqual(buckets["extra"]["primary"]["usedPercent"], 19)
 
+    def test_gateway_does_not_serve_a_browser_client(self):
+        for path in ['/', '/index.html', '/main.dart.js', '/canvaskit/canvaskit.wasm']:
+            self.assertEqual(self.request('GET', path, raw=True, auth=False)[0], 404)
 
 class ConfigurationDefaultsTests(GatewayFixture):
     def configure_runtime(self, config):
