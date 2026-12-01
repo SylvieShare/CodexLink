@@ -27,12 +27,12 @@ class TaskActivity extends StatelessWidget {
         ? 'Цель активна · Ожидание следующего шага'
         : null;
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
       child: label == null
           ? const SizedBox.shrink()
           : Padding(
               key: ValueKey(label),
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: Row(
                 children: [
                   if (active || controller.sending)

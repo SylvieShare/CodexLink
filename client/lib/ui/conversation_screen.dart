@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import 'question_prompt.dart';
 import 'queued_input_bar.dart';
 import 'composer_status_bar.dart';
 import 'file_preview.dart';
+import 'gateway_connection_button.dart';
+import 'project_group_header.dart';
 import 'assistant_markdown.dart';
 import 'history_anchor.dart';
 import 'image_run.dart';
@@ -43,7 +46,10 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   bool _checkingControl = false;
   bool _routeVisible = false;
   bool _resumed = true;
-  final _scroll = HistoryScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  bool _returningToLatest = false;
+  bool _edgeCheckPending = false;
+  final _prefetchedCursors = <String>{};
   bool _goalBusy = false;
   final Key _historyCenter = UniqueKey();
   final _expandedActionIds = <String>{};
@@ -119,13 +125,14 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
     if (_lastThread == controller.threadId) return;
     _lastThread = controller.threadId;
     _expandedActionIds.clear();
+    _prefetchedCursors.clear();
     _follow = true;
     _readingPivotId = null;
     _latestVisibleId = null;
   }
 
   void _onScroll() {
-    if (!_scroll.hasClients || _scroll.positions.length != 1) return;
+    if (_returningToLatest || !_scroll.hasClients || _scroll.positions.length != 1) return;
     final position = _scroll.position;
     if (_follow &&
         position.extentBefore > 1 &&
@@ -134,9 +141,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         _readingPivotId = _latestVisibleId;
         _follow = false;
       });
-    } else if (!_follow &&
-        position.extentBefore <= 0.5 &&
-        position.isScrollingNotifier.value) {
+    } else if (!_follow && position.extentBefore <= 1) {
       _returnToLatest();
       return;
     }
@@ -144,13 +149,33 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   }
 
   void _returnToLatest() {
-    setState(() {
-      _follow = true;
-      _readingPivotId = null;
-      if (_scroll.hasClients && _scroll.position.pixels.abs() > 0.1) {
-        _scroll.rebase();
+    if (_returningToLatest) return;
+    _returningToLatest = true;
+    try {
+      setState(() {
+        _follow = true;
+        _readingPivotId = null;
+      });
+      if (_scroll.hasClients && _scroll.positions.length == 1) {
+        _scroll.jumpTo(0);
       }
-    });
+    } finally {
+      _returningToLatest = false;
+    }
+  }
+
+  bool _metricsChanged(ScrollMetricsNotification event) {
+    if (event.depth == 0 && !_follow && !_edgeCheckPending && event.metrics.extentBefore <= 1) {
+      _edgeCheckPending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _edgeCheckPending = false;
+        if (mounted && !_follow && _scroll.hasClients && _scroll.positions.length == 1 &&
+            _scroll.position.extentBefore <= 1) {
+          _returnToLatest();
+        }
+      });
+    }
+    return false;
   }
 
   void _loadOlderNearStart() {
@@ -163,6 +188,26 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         controller.itemsCursor != null) {
       unawaited(controller.loadOlder());
     }
+  }
+
+  void _prefetchHistory(bool fewMessages) {
+    final thread = controller.threadId;
+    final cursor = controller.itemsCursor;
+    if (cursor == null || controller.loading || controller.loadingOlder ||
+        controller.olderError != null || _prefetchedCursors.contains(cursor) ||
+        _prefetchedCursors.length >= 3) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || controller.threadId != thread || controller.itemsCursor != cursor ||
+          controller.loading || controller.loadingOlder || controller.olderError != null ||
+          !_scroll.hasClients || _scroll.positions.length != 1) {
+        return;
+      }
+      if ((fewMessages || _scroll.position.extentAfter < 240) && _prefetchedCursors.add(cursor)) {
+        unawaited(controller.loadOlder());
+      }
+    });
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -239,6 +284,10 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
           ],
         );
       }
+      final appController = widget.appController;
+      final groups = appController.projectGroups;
+      final listed = appController.threads.where((thread) => thread['id'] == controller.threadId).firstOrNull;
+      final group = groups.forThread({...?listed, ...controller.thread});
       return LayoutBuilder(
         builder: (context, constraints) => Column(
           children: [
@@ -248,45 +297,30 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                 children: [
                   if (widget.onBack != null)
                     BackButton(onPressed: widget.onBack),
+                  Tooltip(
+                    message: group.name,
+                    child: ProjectIcon(project: groups.projectFor(group), api: appController.api, size: 28),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Tooltip(
-                            message: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
-                            child: Semantics(label: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
-                              child: AnimatedContainer(
-                              key: const ValueKey('chat-connection-dot'),
-                              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-                              curve: Curves.easeInOut,
-                              width: 8, height: 8, decoration: BoxDecoration(
-                                shape: BoxShape.circle, color: controller.externalWriter ? Colors.amber : switch(widget.appController.connection) {
-                                  app.ConnectionState.connected => const Color(0xff389b70),
-                                  app.ConnectionState.connecting || app.ConnectionState.syncing => Colors.amber,
-                                  _ => colors.error,
-                                },
-                              )),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(controller.title.replaceAll('\n', ' '),
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
-                        ]),
-                        Padding(padding: const EdgeInsets.only(left: 16),
-                          child: Text(controller.usage.fraction == null
-                            ? 'Контекст: нет данных'
-                            : 'Контекст: ${(controller.usage.fraction! * 100).round()}%',
-                            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant))),
+                    child: Row(children: [
+                      Flexible(child: Text(controller.title.replaceAll('\n', ' '),
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                      if (controller.externalWriter) ...[
+                        const SizedBox(width: 4),
+                        Tooltip(message: 'Чатом управляет другой клиент',
+                            child: Icon(Icons.lock_outline_rounded, size: 15, color: colors.onSurfaceVariant)),
                       ],
-                    ),
+                    ]),
                   ),
                   IconButton(
                     tooltip: 'Вложения чата',
                     onPressed: () => _showFiles(context),
                     icon: const Icon(Icons.folder_open_outlined, size: 21),
                   ),
+                  GatewayConnectionButton(controller: widget.appController),
+                  ContextUsage(controller: controller),
                   WeeklyUsage(controller: widget.appController),
                 ],
               ),
@@ -316,6 +350,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                   children: [
                     Expanded(
                       child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
                           if (controller.items.isEmpty && !controller.loading)
                             Center(
@@ -331,7 +366,20 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                 ),
                               ),
                             ),
-                          _messageList(bodyConstraints.maxWidth),
+                          Positioned.fill(child: LayoutBuilder(builder: (context, visible) {
+                            // Paint the viewport behind the composer. Its measured height
+                            // also reserves room below the latest row in this same frame.
+                            final height = bodyConstraints.maxHeight;
+                            final inset = (height - visible.maxHeight).clamp(0.0, height);
+                            return OverflowBox(
+                              alignment: Alignment.topCenter,
+                              minHeight: height, maxHeight: height,
+                              child: NotificationListener<ScrollMetricsNotification>(
+                                onNotification: _metricsChanged,
+                                child: _messageList(bodyConstraints.maxWidth, inset),
+                              ),
+                            );
+                          })),
                           if (controller.loading && controller.items.isEmpty)
                             const Positioned(top:0,left:0,right:0,child:LinearProgressIndicator(minHeight: 2)),
                           if (!_follow)
@@ -486,9 +534,6 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            TaskActivity(
-                                              controller: controller,
-                                            ),
                                             if (controller.goal != null &&
                                                 controller.goal?['status'] !=
                                                     'complete')
@@ -537,7 +582,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
         'contextCompaction',
       }.contains(item.type);
 
-  Widget _messageList(double width) {
+  Widget _messageList(double width, double composerInset) {
     final items = <ConversationItem>[];
     final pictures = <int,JsonMap>{};
     final identities = <String>[];
@@ -556,6 +601,8 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
       }
     }
     final boundary = identities.indexOf(_readingPivotId ?? '');
+    _prefetchHistory(items.where((item) =>
+        item.type == 'userMessage' || item.type == 'agentMessage' && item.text.trim().isNotEmpty).take(8).length < 8);
     _latestVisibleId = identities.lastOrNull;
     final rows = <({int start, int end, bool header, int columns})>[];
     final available = width.clamp(0,900).toDouble()-48;
@@ -598,8 +645,9 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
       return ValueKey('actions-${items[anchor].id}');
     }
 
-    final rowIndex = {for (var i = 0; i < rows.length; i++) keyAt(i): i};
-    Widget rowAt(int index) {
+    Key wrapperKey(int index) => ValueKey(('history-row', keyAt(index)));
+    final rowIndex = {for (var i = 0; i < rows.length; i++) wrapperKey(i): i};
+    Widget rowContent(int index) {
       final row = rows[index];
       if (row.columns>0) {
         return Center(key:keyAt(index),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:900),
@@ -652,6 +700,18 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
       );
     }
 
+    Widget tail() => Padding(
+      padding: EdgeInsets.only(bottom: composerInset),
+      child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: TaskActivity(controller: controller),
+      )),
+    );
+    Widget rowAt(int index) => Column(
+      key: wrapperKey(index),
+      mainAxisSize: MainAxisSize.min,
+      children: [rowContent(index), if (index == rows.length - 1) tail()],
+    );
     return KeyedSubtree(
       key: ValueKey(controller.threadId),
       child: NotificationListener<OverscrollNotification>(
@@ -680,7 +740,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                   !_follow &&
                   _scroll.positions.length == 1 &&
                   _scroll.position.pixels >= 0,
-              child: SliverToBoxAdapter(child: pivot < 0 ? null : rowAt(pivot)),
+              child: SliverToBoxAdapter(child: pivot < 0 ? tail() : rowAt(pivot)),
             ),
             SliverList.builder(
               itemCount: pivot < 0 ? 0 : pivot,
@@ -710,6 +770,8 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
+                      : controller.itemsCursor != null && _prefetchedCursors.length >= 3
+                      ? TextButton(onPressed: controller.loadOlder, child: const Text('Загрузить предыдущие сообщения'))
                       : const SizedBox(height: 4),
                 ),
               ),
@@ -934,6 +996,34 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   }
 }
 
+class _ComposerSurface extends StatelessWidget {
+  const _ComposerSurface({required this.goalMode, required this.child});
+  final bool goalMode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(24);
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: .64),
+            borderRadius: radius,
+            border: Border.all(color: goalMode ? colors.primary : colors.outlineVariant),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 class Composer extends StatefulWidget {
   const Composer({super.key, required this.appController});
   final app.AppController appController;
@@ -1028,16 +1118,8 @@ class _ComposerState extends State<Composer> {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: controller.goalMode ? colors.primary : colors.outlineVariant,
-          ),
-        ),
+      child: _ComposerSurface(
+        goalMode: controller.goalMode,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

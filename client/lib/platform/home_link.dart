@@ -70,6 +70,11 @@ class HomeLink {
     paired = this;
   }
 
+  static Future<void> forget() async {
+    await store.delete(key: 'paired_https_v1');
+    paired = null;
+  }
+
   bool matches(Uri u) =>
       u.scheme == 'https' &&
       (u.origin == home.origin || u.origin == remote?.origin);

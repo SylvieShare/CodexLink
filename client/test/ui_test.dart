@@ -237,7 +237,7 @@ void main() {
         await t.pump();
         expect(t.takeException(), isNull);
         expect(find.byKey(const ValueKey('weekly-limit-ring')), findsOneWidget);
-        expect(find.text('Контекст: нет данных'), findsOneWidget);
+        expect(find.byTooltip('Контекст: нет данных'), findsOneWidget);
         expect(find.textContaining('Токены:'), findsNothing);
         expect(find.byKey(ValueKey(size.width > 700 ? 'single-row-tools' : 'two-row-tools')), findsOneWidget);
         final settingsY = t.getCenter(find.byKey(const ValueKey('fast-mode-toggle'))).dy;

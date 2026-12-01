@@ -29,7 +29,14 @@ class ApiClient {
     : _client = client ?? transport.createClient();
   final http.Client _client;
   Uri base = Uri.parse('http://127.0.0.1:47821');
-  String? token;
+  final _icons = <Uri, Future<Uint8List>>{};
+  String? _token;
+  String? get token => _token;
+  set token(String? value) {
+    if (_token != value) _icons.clear();
+    _token = value;
+  }
+
 
   void configure(String address, String? secret) {
     final uri = Uri.tryParse(address.trim());
@@ -142,6 +149,19 @@ class ApiClient {
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
     }
     return _client.send(request).timeout(const Duration(seconds: 30));
+  }
+
+  Future<Uint8List> projectIcon(String id, String revision) {
+    final url = uri('/api/projects/${Uri.encodeComponent(id)}/icon', {'v': revision});
+    final cached = _icons.remove(url);
+    if (cached != null) return _icons[url] = cached;
+    if (_icons.length >= 32) _icons.remove(_icons.keys.first);
+    late final Future<Uint8List> result;
+    result = getFile(url).then((response) => response.bodyBytes).catchError((Object error) {
+      if (identical(_icons[url], result)) _icons.remove(url);
+      throw error;
+    });
+    return _icons[url] = result;
   }
 
   Future<http.Response> getFile(Uri uri) async {

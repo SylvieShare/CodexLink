@@ -48,19 +48,6 @@ class ProjectGroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final id = project?['id'] as String?;
-    final revision = asMap(project?['appearance'])['iconRevision'] as String?;
-    final fallback = DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Icon(
-        Icons.folder_outlined,
-        size: 20,
-        color: colors.onSurfaceVariant,
-      ),
-    );
     return Semantics(
       button: true,
       expanded: expanded,
@@ -73,25 +60,7 @@ class ProjectGroupHeader extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: SizedBox.square(
-                    dimension: 32,
-                    child: id == null || revision == null
-                        ? fallback
-                        : Image.network(
-                            api.uri(
-                              '/api/projects/${Uri.encodeComponent(id)}/icon',
-                              {'v': revision},
-                            ).toString(),
-                            headers: api.headers,
-                            cacheWidth: 96,
-                            fit: BoxFit.contain,
-                            excludeFromSemantics: true,
-                            errorBuilder: (_, _, _) => fallback,
-                          ),
-                  ),
-                ),
+                ProjectIcon(project: project, api: api),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -119,6 +88,39 @@ class ProjectGroupHeader extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+class ProjectIcon extends StatelessWidget {
+  const ProjectIcon({super.key, required this.project, required this.api, this.size = 32});
+  final JsonMap? project;
+  final ApiClient api;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final id = project?['id'] as String?;
+    final revision = asMap(project?['appearance'])['iconRevision'] as String?;
+    final fallback = ColoredBox(
+      color: colors.surfaceContainerHighest,
+      child: Icon(Icons.folder_outlined, size: size * .62, color: colors.onSurfaceVariant),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(7),
+      child: SizedBox.square(
+        dimension: size,
+        child: id == null || revision == null ? fallback : FutureBuilder(
+          key: ValueKey((api.storageOrigin, id, revision)),
+          future: api.projectIcon(id, revision),
+          builder: (context, snapshot) {
+            final bytes = snapshot.data;
+            if (bytes == null) return fallback;
+            return Image.memory(bytes, fit: BoxFit.contain, cacheWidth: 96,
+                excludeFromSemantics: true, errorBuilder: (_, _, _) => fallback);
+          },
         ),
       ),
     );

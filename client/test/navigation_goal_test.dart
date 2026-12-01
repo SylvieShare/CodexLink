@@ -342,7 +342,7 @@ void main() {
     ScrollPosition position() => t.widget<CustomScrollView>(list).controller!.position;
     expect(position().extentBefore, 0);
     final tail = find.byKey(const ValueKey('old-79'));
-    expect(t.getBottomLeft(tail).dy,closeTo(t.getBottomLeft(list).dy,1));
+    expect(t.getBottomLeft(tail).dy,closeTo(t.getTopLeft(find.byKey(const ValueKey('composer-region'))).dy,1));
     expect(find.text('К последнему сообщению'), findsNothing);
 
     final drag = await t.startGesture(t.getCenter(list));
@@ -367,7 +367,7 @@ void main() {
     await t.tap(find.text('К последнему сообщению'));
     await t.pump();
     expect(position().extentBefore, 0);
-    expect(t.getBottomLeft(find.byKey(const ValueKey('new'))).dy, closeTo(t.getBottomLeft(list).dy, 1));
+    expect(t.getBottomLeft(find.byKey(const ValueKey('new'))).dy, closeTo(t.getTopLeft(find.byKey(const ValueKey('composer-region'))).dy, 1));
     expect(t.state<ScrollableState>(find.descendant(of:list,matching:find.byType(Scrollable)).first),same(viewport));
 
     chat.threadId = 'second';
@@ -375,9 +375,70 @@ void main() {
     chat.notifyListeners();
     await t.pump();
     expect(position().extentBefore, 0);
-    expect(t.getBottomLeft(find.byKey(const ValueKey('second-44'))).dy, closeTo(t.getBottomLeft(list).dy, 1));
+    expect(t.getBottomLeft(find.byKey(const ValueKey('second-44'))).dy, closeTo(t.getTopLeft(find.byKey(const ValueKey('composer-region'))).dy, 1));
     expect(t.takeException(), isNull);
   });
+  testWidgets('short filtered history fills itself with keyboard closed and retains the older cursor on refresh', (t) async {
+    final requests = <String?>[];
+    JsonMap entry(String id, String type) => {'turnId': id, 'item': {'id': id, 'type': type, 'text': id}};
+    final c = ready(ApiClient(client: MockClient((r) async {
+      if (!r.url.path.endsWith('/items')) return response({});
+      final cursor = r.url.queryParameters['cursor'];
+      requests.add(cursor);
+      return response({
+        'data': cursor == null
+            ? [entry('newest', 'agentMessage'), for (var i = 0; i < 49; i++) entry('hidden-$i', 'reasoning')]
+            : [for (var i = 0; i < 20; i++) entry('previous-$i', 'agentMessage')],
+        'nextCursor': cursor == null ? 'earlier' : null,
+      });
+    })));
+    addTearDown(c.dispose);
+    final chat = c.conversation..threadId = 'short';
+    await chat.reload();
+    await t.pumpWidget(MaterialApp(home:Scaffold(body: ConversationScreen(appController:c, onCreate:() async {}))));
+    await t.pumpAndSettle();
+    expect(requests, [null, 'earlier']);
+    expect(chat.items.any((e) => e.id == 'previous-19'), isTrue);
+    expect(t.testTextInput.isVisible, isFalse);
+    await chat.reload();
+    await t.pumpAndSettle();
+    expect(requests, [null, 'earlier', null]);
+    expect(chat.itemsCursor, isNull);
+  });
+
+  testWidgets('return to an unchanged tail is immediate and manual return hides the button', (t) async {
+    final c = ready(ApiClient(client:MockClient((_) async => response({}))));
+    addTearDown(c.dispose);
+    final chat = c.conversation..threadId = 'unchanged';
+    chat.items.addAll(List.generate(40, (i) => ConversationItem('u$i','turn',{'type':'agentMessage','text':'Сообщение $i'})));
+    chat.activeTurnId = 'turn';
+    chat.activity = 'Выполняет команду';
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: ConversationScreen(appController:c, onCreate:() async {}))));
+    await t.pump();
+    final list = find.byKey(const ValueKey('conversation-history'));
+    final jump = find.text('К последнему сообщению');
+    final scroll = t.widget<CustomScrollView>(list).controller!;
+    expect(find.descendant(of: list, matching: find.text('Выполняет команду')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('composer-region')), matching: find.text('Выполняет команду')), findsNothing);
+    final latest = find.byKey(const ValueKey('u39'));
+    expect(t.getBottomLeft(latest).dy, lessThanOrEqualTo(t.getTopLeft(find.text('Выполняет команду')).dy));
+    await t.drag(list, const Offset(0, 360));
+    await t.pump(const Duration(milliseconds: 350));
+    expect(jump, findsOneWidget);
+    await t.tap(jump);
+    await t.pump();
+    expect(scroll.position.extentBefore, closeTo(0, 1));
+    expect(jump, findsNothing);
+    await t.drag(list, const Offset(0, 320));
+    await t.pump();
+    expect(jump, findsOneWidget);
+    scroll.jumpTo(scroll.position.minScrollExtent);
+    await t.pump();
+    expect(jump, findsNothing);
+    expect(scroll.position.extentBefore, closeTo(0, 1));
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'older messages load on upward scroll and preserve reading position',
     (t) async {

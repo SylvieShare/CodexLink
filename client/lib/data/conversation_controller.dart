@@ -144,19 +144,9 @@ class ConversationController extends ChangeNotifier {
       if (state['externalWriter'] != true) {
         await reload();
       } else if (state['updatedAt'] != null && state['updatedAt'] != thread['updatedAt']) {
-        final fresh = <JsonMap>[];
-        String? cursor;
-        final cursors = <String>{};
-        do {
-          final page = asMap(await api.request('GET', '/api/threads/$id/items', query: {'cursor': ?cursor}));
-          if (_disposed || generation != _generation || threadId != id) return;
-          final batch = asMaps(page['data']);
-          fresh.addAll(batch);
-          cursor = page['nextCursor'] as String?;
-          if (_byId.isEmpty || batch.any((row) => _byId.containsKey(asMap(row['item'])['id']))) break;
-        } while (cursor != null && cursors.add(cursor));
-        if (_byId.isEmpty) itemsCursor = cursor;
-        _mergeHistory(fresh, prepend: false);
+        final history = await _latestHistory(id, generation);
+        if (history == null || _disposed || generation != _generation || threadId != id) return;
+        _applyLatest(history);
         thread = {...thread, 'updatedAt': state['updatedAt']};
         notifyListeners();
       }
@@ -415,7 +405,8 @@ class ConversationController extends ChangeNotifier {
           query: {'archived': '$archived', if (reopen) 'reopen': 'true'},
         ),
       );
-      final history = asMap(await api.request('GET', '/api/threads/$id/items'));
+      final history = await _latestHistory(id, generation);
+      if (history == null || _disposed || generation != _generation) return;
       final target = asMap(await api.request('GET', '/api/threads/$id/goal'));
       if (generation != _generation || id != threadId) return;
       thread = asMap(snapshot['thread']);
@@ -434,8 +425,7 @@ class ConversationController extends ChangeNotifier {
       serviceTierKnown = snapshot['serviceTierKnown'] == true;
       approvals = asMaps(snapshot['approvals']);
       files = asMaps(snapshot['attachments']);
-      _mergeHistory(asMaps(history['data']), prepend: false);
-      itemsCursor = history['nextCursor'] as String?;
+      _applyLatest(history);
       if (queueSupported) await refreshQueue();
     } finally {
       if (generation == _generation) {
@@ -481,12 +471,37 @@ class ConversationController extends ChangeNotifier {
     await reload(reopen: true);
   }
 
+  bool _hasHistoryPage = false;
+
+  Future<({List<JsonMap> entries, String? cursor})?> _latestHistory(String id, int generation) async {
+    final entries = <JsonMap>[];
+    final cursors = <String>{};
+    String? cursor;
+    do {
+      final result = asMap(await api.request('GET', '/api/threads/$id/items', query: {'cursor': ?cursor}));
+      if (_disposed || generation != _generation || threadId != id) return null;
+      final batch = asMaps(result['data']);
+      entries.addAll(batch);
+      cursor = result['nextCursor'] as String?;
+      if (!_hasHistoryPage || _byId.isEmpty || batch.any((row) => _byId.containsKey(asMap(row['item'])['id']))) break;
+    } while (cursor != null && cursors.add(cursor));
+    return (entries: entries, cursor: cursor);
+  }
+
+  void _applyLatest(({List<JsonMap> entries, String? cursor}) page) {
+    // Refreshing the tail must preserve how far the reader has paged back.
+    if (!_hasHistoryPage || _byId.isEmpty) itemsCursor = page.cursor;
+    _mergeHistory(page.entries, prepend: false);
+    _hasHistoryPage = true;
+  }
+
   Future<void> loadOlder() async {
     if (threadId == null || itemsCursor == null || loadingOlder || loading) {
       return;
     }
     final id = threadId!;
     final generation = _generation;
+    final cursor = itemsCursor!;
     loadingOlder = true;
     olderError = null;
     notifyListeners();
@@ -495,12 +510,13 @@ class ConversationController extends ChangeNotifier {
         await api.request(
           'GET',
           '/api/threads/$id/items',
-          query: {'cursor': itemsCursor!},
+          query: {'cursor': cursor},
         ),
       );
       if (threadId != id || generation != _generation) return;
       _mergeHistory(asMaps(result['data']), prepend: true);
-      itemsCursor = result['nextCursor'] as String?;
+      final next = result['nextCursor'] as String?;
+      itemsCursor = next == cursor ? null : next;
     } catch (error) {
       if (threadId == id && generation == _generation) {
         olderError = '$error';
@@ -1603,6 +1619,7 @@ class ConversationController extends ChangeNotifier {
   }
 
   void _clearItems() {
+    _hasHistoryPage = false;
     _flushTimer?.cancel();
     _flushTimer = null;
     _dirty.clear();

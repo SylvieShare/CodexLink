@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/chat_display_preferences.dart';
 import '../data/app_controller.dart';
+import 'gateway_connection_button.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -51,9 +52,9 @@ class SettingsScreen extends StatelessWidget {
               ),
             const Divider(),
             Padding(padding:const EdgeInsets.fromLTRB(18,8,18,4),child:Text('Подключение',style:Theme.of(context).textTheme.titleMedium)),
+            GatewayConnectionTile(controller: controller),
             ListenableBuilder(listenable:controller,builder:(context,_)=>ListTile(
               title:Text(controller.api.homeLink==null?'Подключить защищённый Wi-Fi':'Проверить защищённое соединение'),
-              subtitle:Text(controller.api.activeEndpoint.origin),
               leading:const Icon(Icons.wifi_lock_outlined),
               onTap:()async{
                 final snackbar=ScaffoldMessenger.of(context);

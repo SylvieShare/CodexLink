@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:codex_link/data/api_client.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/main.dart';
+import 'package:codex_link/platform/home_link.dart';
+import 'package:codex_link/ui/gateway_connection_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -54,6 +56,23 @@ class FixtureApi extends ApiClient {
   }
 }
 
+class _PairedHome extends Fake implements HomeLink {
+  @override
+  final Uri home = Uri.parse('https://192.168.1.10:47822');
+  @override
+  final Uri remote = Uri.parse('https://relay.example:47823');
+}
+
+class _RouteApi extends FixtureApi {
+  _RouteApi() : super((_) async => json({}));
+  @override
+  final _PairedHome homeLink = _PairedHome();
+  @override
+  late Uri activeEndpoint = homeLink.home;
+  @override
+  Future<void> chooseRoute() async {}
+}
+
 Future<void> ready(
   WidgetTester t,
   FixtureApi api, {
@@ -81,6 +100,38 @@ class LifecycleController extends app.AppController {
 }
 
 void main() {
+  testWidgets('header and open connection sheet follow the confirmed socket', (t) async {
+    final api = _RouteApi();
+    final c = controller(api);
+    addTearDown(c.dispose);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: GatewayConnectionButton(controller: c))));
+    expect(find.byTooltip('Нет связи с компьютером'), findsOneWidget);
+    await c.connectEvents();
+    await ready(t, api);
+    expect(find.byTooltip('Напрямую по домашней сети'), findsOneWidget);
+    await t.tap(find.byType(IconButton));
+    await t.pumpAndSettle();
+    expect(find.text(api.homeLink.home.origin), findsOneWidget);
+
+    api.activeEndpoint = api.homeLink.remote;
+    expect(c.connectedEndpoint, api.homeLink.home);
+    await c.connectEvents();
+    c.status = {'codex': 'unavailable'};
+    await ready(t, api);
+    await t.pump(const Duration(milliseconds: 250));
+    expect(find.text('Через внешний сервер'), findsOneWidget);
+    expect(find.text('Помощник недоступен'), findsOneWidget);
+    expect(find.text(api.homeLink.remote.origin), findsOneWidget);
+
+    await api.sockets.last.incoming.close();
+    await t.pump();
+    expect(c.connectedEndpoint, isNull);
+    expect(find.text('Нет связи с компьютером'), findsOneWidget);
+    expect(find.textContaining('Последняя связь'), findsOneWidget);
+    expect(find.text(api.homeLink.remote.origin), findsNothing);
+    c.background();
+  });
+
   for (final outcome in ['timeout', 'unauthorized', 'success']) {
     testWidgets('stale_retry_${outcome}_cannot_replace_resumed_connection', (
       t,

@@ -10,6 +10,7 @@ import '../data/api_client.dart';
 import '../data/app_controller.dart' as app;
 import '../data/models.dart';
 import 'conversation_screen.dart';
+import 'gateway_connection_button.dart';
 import 'project_group_header.dart';
 import 'settings_screen.dart';
 import 'project_appearance_dialog.dart';
@@ -332,15 +333,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: controller.dark ? 'Светлая тема' : 'Тёмная тема',
-                    onPressed: controller.toggleTheme,
-                    icon: Icon(
-                      controller.dark
-                          ? Icons.light_mode_outlined
-                          : Icons.dark_mode_outlined,
-                    ),
-                  ),
+                  GatewayConnectionButton(controller: controller),
                   WeeklyUsage(controller: controller),
                 ],
               ),
@@ -562,8 +555,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               padding: const EdgeInsets.fromLTRB(18, 0, 12, 10),
               child: Row(
                 children: [
-                  Flexible(child: ConnectionIndicator(controller: controller)),
                   const Spacer(),
+                  IconButton(
+                    tooltip: controller.dark ? 'Светлая тема' : 'Тёмная тема',
+                    onPressed: controller.toggleTheme,
+                    icon: Icon(
+                      controller.dark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                    ),
+                  ),
                   IconButton(tooltip: 'Настройки', onPressed: _settings,
                       icon: const Icon(Icons.settings_outlined, size: 18)),
                   IconButton(
@@ -684,6 +685,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 ],
               ),
+              GatewayConnectionButton(controller: controller),
               WeeklyUsage(controller: controller),
             ],
           ),
@@ -703,42 +705,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 }
 
-class ConnectionIndicator extends StatelessWidget {
-  const ConnectionIndicator({super.key, required this.controller});
-  final app.AppController controller;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: controller.foreground,
-    borderRadius: BorderRadius.circular(20),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: controller.usable
-                  ? const Color(0xff389b70)
-                  : Theme.of(context).colorScheme.error,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(
-              controller.connectionLabel,
-              style: const TextStyle(fontSize: 11),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class ConnectionPage extends StatefulWidget {
   const ConnectionPage({super.key, required this.controller});
   final app.AppController controller;
@@ -752,25 +718,80 @@ class _ConnectionPageState extends State<ConnectionPage> {
   );
   final _token = TextEditingController();
   bool _visible = false;
+  bool _editingAddress = false;
+  bool _changingProfile = false;
+
   Future<void> _pairFile() async {
+    setState(() => _changingProfile = true);
     try {
-      final picked = await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:const ['json'],
-          dialogTitle:'Файл подключения с компьютера');
-      if(picked.isEmpty || !mounted)return;
-      final size=await picked.first.length();
-      if(size==null || size<1 || size>32768) throw const ApiError('Выберите codexlink-pairing.json с компьютера.');
-      final fields=asMap(jsonDecode(utf8.decode(await picked.first.readAsBytes())));
-      final link=HomeLink.from(fields,Uri.parse(fields['url'] as String).origin);
-      await link.select();
-      await link.save();
-      if(mounted)setState(()=>_address.text=link.home.origin);
+      final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['json'],
+          dialogTitle: 'Файл подключения с компьютера');
+      if (picked.isEmpty || !mounted) return;
+      final size = await picked.first.length();
+      if (size == null || size < 1 || size > 32768) throw const ApiError('Выберите codexlink-pairing.json с компьютера.');
+      final fields = asMap(jsonDecode(utf8.decode(await picked.first.readAsBytes())));
+      if (!mounted) return;
+      await widget.controller.importHomeLink(HomeLink.from(fields, Uri.parse(fields['url'] as String).origin));
+      if (!mounted) return;
+      _address.text = widget.controller.address;
+      _token.clear();
+      _editingAddress = false;
     } catch (error) {
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$error')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _changingProfile = false);
     }
   }
 
+  Future<void> _forget() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Забыть компьютер?'),
+        content: const Text('Телефон удалит сохранённый адрес и сертификат. Для защищённого подключения снова понадобится файл сопряжения с ПК.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Забыть')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _changingProfile = true);
+    try {
+      await widget.controller.forgetComputer();
+      if (!mounted) return;
+      _token.clear();
+      _address.text = widget.controller.address;
+      _editingAddress = false;
+      _visible = false;
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _changingProfile = false);
+    }
+  }
+
+  void _keyHelp() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Где взять ключ на компьютере'),
+      content: const SelectableText(
+        'Откройте access-token.txt в папке данных шлюза и введите ключ на телефоне. '
+        'Путь к папке задан в CODEXLINK_DATA.\n\n'
+        r'Для установки с ярлыком CodexLink в Windows вставьте в адресную строку Проводника:'
+        '\n' r'%LOCALAPPDATA%\SylvieShare\CodexLink\state',
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть'))],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final saved = widget.controller.hasSavedComputer && !_editingAddress;
+    final busy = widget.controller.busy || _changingProfile;
+    void submit() {
+      if (!busy) widget.controller.login(saved ? widget.controller.address : _address.text, _token.text.trim());
+    }
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
@@ -796,9 +817,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     ),
                   ),
                   const SizedBox(height: 30),
-                  const Text(
-                    'Подключение к компьютеру',
-                    style: TextStyle(
+                  Text(
+                    saved ? 'Домашний ПК' : 'Подключение к компьютеру',
+                    style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -1.2,
@@ -806,7 +827,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Откройте чаты компьютера и продолжайте работу с телефона.',
+                    saved ? 'Введите ключ доступа, чтобы снова открыть чаты.' : 'Откройте чаты компьютера и продолжайте работу с телефона.',
                     style: TextStyle(
                       color: colors.onSurfaceVariant,
                       fontSize: 16,
@@ -814,7 +835,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     ),
                   ),
                   const SizedBox(height: 36),
-                  TextField(
+                  if (saved) SelectableText(widget.controller.address),
+                  if (!saved) TextField(
+                    enabled: !busy,
                     controller: _address,
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -823,17 +846,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
                       prefixIcon: Icon(Icons.dns_outlined),
                     ),
                   ),
-                  TextButton.icon(onPressed:_pairFile,icon:const Icon(Icons.verified_user_outlined),label:const Text('Выбрать файл подключения HTTPS')),
+                  if (!saved) TextButton.icon(onPressed:busy ? null : _pairFile,icon:const Icon(Icons.verified_user_outlined),label:const Text('Выбрать файл подключения HTTPS')),
                   const SizedBox(height: 16),
                   TextField(
+                    enabled: !busy,
                     controller: _token,
                     obscureText: !_visible,
                     autocorrect: false,
                     enableSuggestions: false,
-                    onSubmitted: (_) => widget.controller.login(
-                      _address.text,
-                      _token.text.trim(),
-                    ),
+                    onSubmitted: (_) => submit(),
                     decoration: InputDecoration(
                       labelText: 'Ключ доступа',
                       prefixIcon: const Icon(Icons.key_rounded),
@@ -852,12 +873,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: widget.controller.busy
-                          ? null
-                          : () => widget.controller.login(
-                              _address.text,
-                              _token.text.trim(),
-                            ),
+                      onPressed: busy ? null : submit,
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 18),
                       ),
@@ -867,22 +883,27 @@ class _ConnectionPageState extends State<ConnectionPage> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Подключиться'),
+                          : Text(saved ? 'Войти снова' : 'Подключиться'),
                     ),
                   ),
+                  TextButton(onPressed: _keyHelp, child: const Text('Где взять ключ на компьютере')),
+                  if (widget.controller.hasSavedComputer) ...[
+                    TextButton(
+                      onPressed: busy ? null : () => setState(() {
+                        _editingAddress = !_editingAddress;
+                        _address.text = widget.controller.address;
+                        _token.clear();
+                      }),
+                      child: Text(saved ? 'Другой компьютер' : 'Вернуться к сохранённому ПК'),
+                    ),
+                    TextButton(onPressed: busy ? null : _forget, child: const Text('Забыть компьютер')),
+                  ],
                   const SizedBox(height: 20),
                   TextButton.icon(
                     onPressed: () =>
                         showUpdateDialog(context, widget.controller.updates),
                     icon: const Icon(Icons.system_update_alt_rounded),
                     label: const Text('Проверить обновления'),
-                  ),
-                  Text(
-                    'Введите ключ доступа, созданный на компьютере.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colors.onSurfaceVariant,
-                    ),
                   ),
                 ],
               ),

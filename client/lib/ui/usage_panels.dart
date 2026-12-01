@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../data/app_controller.dart';
+import '../data/conversation_controller.dart';
 
 const _week = 7 * 24 * 60;
 
@@ -56,6 +57,45 @@ double? elapsedWeekPercent(JsonMap window, DateTime now) {
   return (100 * (1 - remaining / length.inMilliseconds))
       .clamp(0, 100)
       .toDouble();
+}
+
+class ContextUsage extends StatelessWidget {
+  const ContextUsage({super.key, required this.controller});
+  final ConversationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final fraction = controller.usage.fraction;
+    final label = fraction == null ? '—' : '${(fraction * 100).round()}%';
+    return IconButton(
+      key: const ValueKey('context-ring'),
+      tooltip: fraction == null ? 'Контекст: нет данных' : 'Контекст чата: $label',
+      onPressed: () => showModalBottomSheet<void>(
+        context: context, showDragHandle: true, useSafeArea: true,
+        builder: (_) => ListenableBuilder(listenable: controller, builder: (context, _) {
+          final current = controller.usage.fraction;
+          return SafeArea(top: false, child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Контекст чата', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(current == null ? 'Данных о заполнении пока нет.' : 'Занято ${(current * 100).round()}% окна контекста.'),
+            ]),
+          ));
+        }),
+      ),
+      icon: ExcludeSemantics(child: SizedBox.square(dimension: 30, child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(child: CircularProgressIndicator(value: fraction ?? 0, strokeWidth: 2.5,
+              strokeCap: StrokeCap.round, color: colors.tertiary, backgroundColor: colors.surfaceContainerHighest)),
+          Padding(padding: const EdgeInsets.all(4), child: FittedBox(fit: BoxFit.scaleDown,
+            child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+        ],
+      ))),
+    );
+  }
 }
 
 class WeeklyUsage extends StatefulWidget {

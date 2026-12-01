@@ -60,7 +60,9 @@ class AppController extends ChangeNotifier {
   bool busy = false;
   bool dark = false;
   bool initialized = false;
-  String address = 'http://127.0.0.1:47821';
+  static const defaultAddress = 'http://127.0.0.1:47821';
+  String address = defaultAddress;
+  bool hasSavedComputer = false;
   ProjectGroups projectGroups = ProjectGroups([]);
   List<JsonMap> get projects => projectGroups.uniqueProjects;
   set projects(List<JsonMap> value) => projectGroups = ProjectGroups(value);
@@ -92,10 +94,29 @@ class AppController extends ChangeNotifier {
   bool threadActionBusy(String id) => _threadActions.containsKey(id);
   final ValueNotifier<String?> error = ValueNotifier(null);
   WebSocketChannel? _socket;
+  Uri? _connectedEndpoint;
+  Uri? get connectedEndpoint => _connectedEndpoint;
   StreamSubscription<dynamic>? _subscription;
   Timer? _retry;
   Timer? _heartbeat;
-  DateTime _lastMessage = DateTime.now();
+  DateTime? lastGatewayContact;
+  SharedPreferences? _preferences;
+  String get _contactKey => 'gateway_last_contact:${api.storageOrigin}';
+
+  void _restoreContact(SharedPreferences preferences) {
+    _preferences = preferences;
+    final millis = preferences.getInt(_contactKey);
+    lastGatewayContact = millis == null ? null : DateTime.fromMillisecondsSinceEpoch(millis);
+  }
+
+  void _recordContact() {
+    final now = DateTime.now();
+    lastGatewayContact = now;
+    final prefs = _preferences;
+    if (prefs != null && now.millisecondsSinceEpoch - (prefs.getInt(_contactKey) ?? 0) >= 60000) {
+      unawaited(prefs.setInt(_contactKey, now.millisecondsSinceEpoch));
+    }
+  }
   int _retryCount = 0;
   int _connectionGeneration = 0;
   String? _epoch;
@@ -128,12 +149,20 @@ class AppController extends ChangeNotifier {
       final preferences = await SharedPreferences.getInstance();
       dark = preferences.getBool('dark') ?? false;
       conversation.display.load(preferences);
-      address = preferences.getString('server_address') ?? address;
       final token = await transport.loadToken();
+      final saved = preferences.getString('server_address') ?? HomeLink.paired?.home.origin;
+      hasSavedComputer = saved != null;
+      address = saved ?? defaultAddress;
       api.configure(address, token);
+      _restoreContact(preferences);
       if (token != null) {
         try { await api.chooseRoute(); await _loadSession(); }
-        on SocketException { authenticated = true; _needsSession = true; _disconnected(); }
+        catch (error) {
+          if (error is! SocketException && error is! http.ClientException && error is! TimeoutException) rethrow;
+          authenticated = true;
+          _needsSession = true;
+          _disconnected();
+        }
       }
     } catch (exception) {
       if (exception is ApiError && exception.status == 401) {
@@ -175,38 +204,44 @@ class AppController extends ChangeNotifier {
     address=next.home.origin;
     final prefs=await SharedPreferences.getInstance();
     await prefs.setString('server_address',address);
+    hasSavedComputer = true;
     await _configureNotifications();
     await connectEvents();
     notifyListeners();
   }
 
   Future<void> login(String server, String token) async {
-    _needsSession = false;
-    updates.reset();
-    await notifications.clear();
-    _stopConnection();
-    _accountGeneration++;
-    _threadListGeneration++;
-    _threadChanges.clear();
-    _threadActions.clear();
-    archivedThreads = false;
-    threadCursor = null;
-    _epoch = null;
-    _sequence = 0;
-    _buffer.clear();
-    _syncing = false;
-    _selectionRequest++;
-    openingThread = null;
-    completionBadges.reset();
-    conversation.reset();
-    projects = [];
-    threads = [];
-    models = [];
-    accountUsage = {};
+    if (busy) return;
+    if (token.trim().isEmpty) {
+      reportError(const ApiError('Введите ключ доступа с компьютера.'));
+      return;
+    }
     busy = true;
-    connection = ConnectionState.connecting;
-    notifyListeners();
     try {
+      _needsSession = false;
+      updates.reset();
+      await notifications.clear();
+      _stopConnection();
+      _accountGeneration++;
+      _threadListGeneration++;
+      _threadChanges.clear();
+      _threadActions.clear();
+      archivedThreads = false;
+      threadCursor = null;
+      _epoch = null;
+      _sequence = 0;
+      _buffer.clear();
+      _syncing = false;
+      _selectionRequest++;
+      openingThread = null;
+      completionBadges.reset();
+      conversation.reset();
+      projects = [];
+      threads = [];
+      models = [];
+      accountUsage = {};
+      connection = ConnectionState.connecting;
+      notifyListeners();
       if (api.token != null && (api.base.origin != server || api.token != token)) {
         await conversation.images.clearAccount();
       }
@@ -216,10 +251,13 @@ class AppController extends ChangeNotifier {
       address = api.base.origin;
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString('server_address', address);
+      hasSavedComputer = true;
+      _restoreContact(preferences);
       await _loadSession();
     } catch (exception) {
+      if (!authenticated) api.configure(address, null);
       reportError(exception);
-      connection = ConnectionState.offline;
+      if (connection != ConnectionState.loginRequired) connection = ConnectionState.offline;
     } finally {
       busy = false;
       notifyListeners();
@@ -656,12 +694,13 @@ class AppController extends ChangeNotifier {
       return;
     }
     if (!_currentConnection(generation)) return;
+    final endpoint = api.activeEndpoint;
     final socket = api.events(_epoch, _sequence);
     _socket = socket;
     _subscription = socket.stream.listen(
       (raw) {
         if (!_currentConnection(generation)) return;
-        _lastMessage = DateTime.now();
+        _recordContact();
         try {
           _event(asMap(jsonDecode(raw as String)));
         } catch (exception) {
@@ -678,12 +717,14 @@ class AppController extends ChangeNotifier {
     try {
       await socket.ready.timeout(const Duration(seconds: 15));
       if (!_currentConnection(generation)) return;
+      _connectedEndpoint = endpoint;
       _retryCount = 0;
-      _lastMessage = DateTime.now();
+      _recordContact();
+      notifyListeners();
       _heartbeat?.cancel();
       _heartbeat = Timer.periodic(const Duration(seconds: 15), (timer) {
         if (!_currentConnection(generation)) return;
-        if (DateTime.now().difference(_lastMessage) >
+        if (DateTime.now().difference(lastGatewayContact!) >
             const Duration(seconds: 45)) {
           _disconnected();
           return;
@@ -893,6 +934,8 @@ class AppController extends ChangeNotifier {
       Duration(milliseconds: seconds * 1000 + Random().nextInt(500)),
       () async {
         if (!_currentConnection(generation)) return;
+        connection = ConnectionState.connecting;
+        notifyListeners();
         try {
           await api.chooseRoute();
           if (!_currentConnection(generation)) return;
@@ -952,6 +995,11 @@ class AppController extends ChangeNotifier {
     // Cancelling a timer does not cancel HTTP work already started by it.
     // Invalidate that work before closing the old socket or scheduling retry.
     _connectionGeneration++;
+    final contact = lastGatewayContact;
+    if (_connectedEndpoint != null && contact != null && _preferences != null) {
+      unawaited(_preferences!.setInt(_contactKey, contact.millisecondsSinceEpoch));
+    }
+    _connectedEndpoint = null;
     _retry?.cancel();
     _retry = null;
     _heartbeat?.cancel();
@@ -1039,6 +1087,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _needsSession = false;
     updates.reset();
     _threadActions.clear();
     _threadChanges.clear();
@@ -1063,6 +1112,33 @@ class AppController extends ChangeNotifier {
     _syncing = false;
     _stopConnection();
     connection = ConnectionState.loginRequired;
+    notifyListeners();
+  }
+
+  Future<void> importHomeLink(HomeLink link) async {
+    await link.select();
+    await transport.saveToken(null);
+    await link.save();
+    api.configure(link.home.origin, null);
+    address = link.home.origin;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('server_address', address);
+    hasSavedComputer = true;
+    _restoreContact(prefs);
+    notifyListeners();
+  }
+
+  Future<void> forgetComputer() async {
+    final contactKey = _contactKey;
+    await logout();
+    final prefs = await SharedPreferences.getInstance();
+    await HomeLink.forget();
+    await prefs.remove('server_address');
+    await prefs.remove(contactKey);
+    api.configure(defaultAddress, null);
+    address = defaultAddress;
+    lastGatewayContact = null;
+    hasSavedComputer = false;
     notifyListeners();
   }
 
