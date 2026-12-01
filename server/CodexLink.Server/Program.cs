@@ -150,7 +150,13 @@ app.MapPost("/api/projects", async (CreateProjectRequest request, ProjectCatalog
 app.MapGet("/api/directories", (string? path, bool? hidden, string? search, int? offset) => JsonResult(HostDirectories.List(path, hidden ?? false, search, offset ?? 0)));
 app.MapPost("/api/directories", (CreateDirectoryRequest request) => JsonResult(HostDirectories.Create(request), 201));
 app.MapGet("/api/models", async (CodexRpc rpc, CancellationToken ct) => JsonResult(await rpc.CallAsync("model/list", Json.Object(("limit", 100)), ct)));
-app.MapGet("/api/threads", async (string? projectId, string? cursor, string? search, bool? archived, SessionService sessions, CancellationToken ct) => JsonResult(await sessions.ListAsync(projectId, cursor, search, archived ?? false, ct)));
+app.MapGet("/api/threads", async (string? projectId, string? cursor, string? search, bool? archived,
+    SessionService sessions, TaskNotifications notifications, CancellationToken ct) =>
+{
+    var page = await sessions.ListAsync(projectId, cursor, search, archived ?? false, ct);
+    notifications.MarkQuestionRows(page);
+    return JsonResult(page);
+});
 app.MapPost("/api/threads/archive-status", async (CachedThreadsRequest request, SessionService sessions, CancellationToken ct) =>
     JsonResult(await sessions.ArchivedIdsAsync(request, ct)));
 app.MapPost("/api/threads", async (CreateThreadRequest request, SessionService sessions, HttpContext context) =>

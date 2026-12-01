@@ -66,12 +66,14 @@ class NotificationTests(GatewayFixture):
             ready = event()
             self.assertEqual(ready["event"], "ready")
             tid = self.create()
-            self.send(tid)
+            self.assertEqual(self.request("PUT", f"/api/threads/{tid}/name", {"name":"Проверка цвета"})[0], 204)
+            self.send(tid, "private-prompt-marker")
             notice = event()
             self.assertEqual(notice["event"], "task")
             self.assertEqual(notice["data"]["threadId"], tid)
             self.assertEqual(notice["data"]["status"], "completed")
-            self.assertEqual(set(notice["data"]), {"sequence", "id", "threadId", "turnId", "status", "completedAt"})
+            self.assertEqual(notice["data"]["preview"], "Codex fixture project · Проверка цвета")
+            self.assertNotIn("private-prompt-marker", json.dumps(notice, ensure_ascii=False))
             completed = event()
             self.assertEqual(completed["event"], "ready")
         self.assertEqual(self.batch()["items"], [])  # first enable never floods old completions
@@ -79,6 +81,43 @@ class NotificationTests(GatewayFixture):
             self.assertEqual(event()["data"]["id"], notice["data"]["id"])
             self.assertEqual(event()["event"], "ready")
         self.assertEqual(self.batch(completed["data"])["items"], [])
+
+    def test_notification_labels_use_workspace_project_alias_and_latest_chat_name(self):
+        (self.data / 'project-appearance.json').write_text(json.dumps({str(self.data): {'displayName':'Моя палитра'}}))
+        tid = self.request('POST','/api/threads',{'path':str(self.data)})[1]['thread']['id']
+        with self.stream() as event:
+            baseline = event()
+            self.send(tid, 'notification-failed')
+            failed = event()['data']
+            self.assertEqual(failed['status'], 'failed')
+            self.assertEqual(failed['preview'], 'Моя палитра · Чат без названия')
+        self.request('PUT', f'/api/threads/{tid}/name', {'name':'Новое имя'})
+        with self.stream(last_id=baseline['id']) as event:
+            self.assertEqual(event()['data']['preview'], 'Моя палитра · Новое имя')
+        self.until(lambda: self.batch()['durable'])
+        self.assertNotIn('Новое имя', (self.data / 'notifications.json').read_text(encoding='utf8'))
+
+    def test_list_question_icon_survives_notice_eviction_and_clears_after_last_answer(self):
+        tid = self.create()
+        def indicator():
+            rows = self.request('GET', '/api/threads')[1]['data']
+            return next(row['hasPendingQuestion'] for row in rows if row['id'] == tid)
+        baseline = self.batch()
+        self.assertFalse(indicator())
+        self.send(tid, 'async questions')
+        self.until(lambda: len([n for n in self.batch(baseline)['items'] if n['status']=='question']) == 2)
+        notices = [n for n in self.batch(baseline)['items'] if n['status']=='question']
+        self.assertTrue(indicator())
+        for index, n in enumerate(notices):
+            if index == 1:
+                other = self.create()
+                self.send(other, 'notification-burst')
+                self.until(lambda: self.batch()['cursor'] >= 260)
+                self.assertTrue(indicator())
+            reply = '<send_user_message_question_reply>' + json.dumps({'questionItemId':n['questionId'], 'question':'q', 'answer':'reply'}) + '</send_user_message_question_reply>'
+            self.request('POST', f'/api/threads/{tid}/input/immediate', {'requestId':str(uuid.uuid4()), 'text':reply})
+            self.until(lambda: any(r['questionId']==n['questionId'] for r in self.batch(baseline)['items'] if r['status']=='resolved'))
+            self.assertEqual(indicator(), index < len(notices)-1)
 
     def test_notification_duplicate_and_interrupted_turns_do_not_alert_twice(self):
         baseline = self.batch()
@@ -169,6 +208,7 @@ class NotificationTests(GatewayFixture):
             self.assertEqual(notice['event'], 'question')  # old clients safely ignore this new event kind
             item = notice['data']
             self.assertEqual((item['threadId'], item['status']), (tid, 'question'))
+            self.assertTrue(item['preview'].startswith('Codex fixture project · Чат без названия\n'))
             self.assertIn('Как выполнить задачу?', item['preview'])
             self.assertIn('Какую платформу проверить первой?', item['preview'])
             self.assertNotIn('Введите тестовый личный ответ', item['preview'])

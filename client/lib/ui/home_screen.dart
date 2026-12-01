@@ -493,11 +493,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             },
                           ));
                         }
-                        final selected =
-                            controller.conversation.threadId == thread['id'];
                         final title = threadTitle(thread);
-                        final active =
-                            asMap(thread['status'])['type'] == 'active';
+                        final status = asMap(thread['status']);
+                        final active = status['type'] == 'active';
+                        final flags = status['activeFlags'];
                         final id = thread['id'] as String;
                         final anim = _transitions[group.key];
                         return SizeTransition(
@@ -515,7 +514,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             unread: controller.completionBadges.has(id),
                             externalWriter: thread['externalWriter'] == true,
                             closing: thread['closePending'] == true,
-                            selected: selected,
+                            hasQuestion: !controller.archivedThreads && (thread['hasPendingQuestion'] == true ||
+                                (active && flags is List && flags.contains('waitingOnUserInput')) ||
+                                (controller.conversation.threadId == id && !controller.conversation.loading &&
+                                    controller.conversation.pendingQuestions.isNotEmpty)),
                             archived: controller.archivedThreads,
                             busy: controller.threadActionBusy(id),
                             onOpen: () => _select(id),

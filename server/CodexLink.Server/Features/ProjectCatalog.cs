@@ -6,7 +6,7 @@ namespace CodexLink.Server.Features;
 // Project identities and membership belong to Codex, never to gateway config.
 public sealed class ProjectCatalog(CodexRpc rpc, ProjectAppearance appearance)
 {
-    public async Task<JsonArray> ListAsync(CancellationToken ct)
+    public async Task<JsonArray> ListAsync(CancellationToken ct, bool includeIcons = true)
     {
         var projects = new JsonArray();
         var settings = await appearance.SettingsAsync(ct);
@@ -18,7 +18,7 @@ public sealed class ProjectCatalog(CodexRpc rpc, ProjectAppearance appearance)
                 foreach (var project in data.OfType<JsonObject>())
                 {
                     var item = project.DeepClone();
-                    await appearance.DescribeAsync(item, settings, ct);
+                    await appearance.DescribeAsync(item, settings, ct, includeIcons);
                     projects.Add(item);
                 }
             cursor = page.String("nextCursor");

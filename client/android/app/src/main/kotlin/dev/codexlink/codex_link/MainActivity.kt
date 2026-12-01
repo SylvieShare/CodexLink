@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowInsets
+import android.graphics.Insets
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var visibleThread: String? = null
     private var packagePermission: MethodChannel.Result? = null
     private lateinit var packages: ApkPackages
+    private var refreshInsetsOnReturn = false
     private var resumed = false
     private var pendingThread: String? = null
 
@@ -171,9 +175,35 @@ class MainActivity : FlutterActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshKeyboardInsets()
         publishVisibility()
     }
-    override fun onResume() { super.onResume(); resumed = true; if (::packages.isInitialized) packages.resumed(); publishVisibility(); startIfEnabled() }
+    override fun onStop() {
+        refreshInsetsOnReturn = true
+        super.onStop()
+    }
+
+    private fun refreshKeyboardInsets() {
+        if (!refreshInsetsOnReturn || !resumed || !hasWindowFocus()) return
+        val view = findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID) ?: return
+        view.postOnAnimation {
+            if (!refreshInsetsOnReturn || !resumed || !hasWindowFocus() || !view.isAttachedToWindow) return@postOnAnimation
+            refreshInsetsOnReturn = false
+            view.requestApplyInsets()
+            if (Build.VERSION.SDK_INT >= 30) {
+                val insets = view.rootWindowInsets ?: return@postOnAnimation
+                if (!insets.isVisible(WindowInsets.Type.ime())) {
+                    // A stopped window may miss the last IME animation frame. Send Flutter
+                    // the current hidden IME geometry while preserving system bars and cutouts.
+                    view.onApplyWindowInsets(WindowInsets.Builder(insets)
+                        .setInsets(WindowInsets.Type.ime(), Insets.NONE).build())
+                    view.requestLayout()
+                }
+            }
+        }
+    }
+
+    override fun onResume() { super.onResume(); resumed = true; refreshKeyboardInsets(); if (::packages.isInitialized) packages.resumed(); publishVisibility(); startIfEnabled() }
     override fun onPause() { if (::packages.isInitialized) packages.paused(); resumed = false; publishVisibility(); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); acceptIntent(intent) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent) }

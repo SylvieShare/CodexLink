@@ -873,7 +873,10 @@ class AppController extends ChangeNotifier {
     }
     final id = parameters['threadId'] as String?;
     if (id != null) {
-      if (method == 'thread/control/changed') {
+      if (method == 'thread/questions/changed') {
+        _patchThread(id, {'hasPendingQuestion': parameters['hasPendingQuestion'] == true});
+        notifyListeners();
+      } else if (method == 'thread/control/changed') {
         _patchThread(id, {'externalWriter': parameters['externalWriter'] == true});
         notifyListeners();
       } else if (method == 'thread/lifecycle/changed') {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -31,6 +32,12 @@ class _CodexLinkAppState extends State<CodexLinkApp>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      if (defaultTargetPlatform == TargetPlatform.android && state != AppLifecycleState.detached) {
+        final focus = FocusManager.instance.primaryFocus;
+        if (focus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+          focus!.unfocus();
+        }
+      }
       widget.controller.background();
     }
   }

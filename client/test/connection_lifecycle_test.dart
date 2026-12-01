@@ -380,6 +380,29 @@ void main() {
     expect(api.sockets, hasLength(1));
   });
 
+  testWidgets('backgrounding an Android editor releases input focus and keeps the text', (t) async {
+    final c = LifecycleController();
+    await t.pumpWidget(CodexLinkApp(controller: c));
+    await t.pumpAndSettle();
+    final field = find.byType(TextField).first;
+    await t.enterText(field, 'draft-value');
+    final editor = find.descendant(of: field, matching: find.byType(EditableText));
+    bool focused() => t.widget<EditableText>(editor).focusNode.hasFocus;
+    expect(focused(), isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump();
+    expect(focused(), isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await t.pump();
+    expect(focused(), isFalse);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(t.widget<EditableText>(editor).controller.text, 'draft-value');
+    expect(focused(), isFalse);
+    await t.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('app_forwards_suspension_and_resume_but_not_focus_loss', (
     t,
   ) async {

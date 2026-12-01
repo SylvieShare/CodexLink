@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using CodexLink.Server.Codex;
+using CodexLink.Server.Features;
 
 namespace CodexLink.Server.Realtime;
 
@@ -13,10 +14,12 @@ public sealed record TaskNotice(long Sequence, string Id, string ThreadId, strin
 /// <summary>A bounded completion history and the cursor for subsequent delivery.</summary>
 public sealed record TaskNoticeBatch(string Epoch, long Cursor, bool Reset, bool Gap, bool Durable, TaskNotice[] Items);
 /// <summary>Gateway-owned notification metadata retained across normal restarts.</summary>
-public sealed record TaskNoticeJournal(string Epoch, long Cursor, TaskNotice[] Items, long? DiscardedThrough = null);
+public sealed record PendingChatQuestion(string ThreadId, string TurnId, string QuestionId);
+public sealed record TaskNoticeJournal(string Epoch, long Cursor, TaskNotice[] Items, long? DiscardedThrough = null,
+    PendingChatQuestion[]? PendingQuestions = null);
 
 public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc, ILogger<TaskNotifications> logger,
-    IHostApplicationLifetime lifetime) : BackgroundService
+    IHostApplicationLifetime lifetime, ProjectCatalog projects, EventHub events) : BackgroundService
 {
     private const int Capacity = 256;
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -47,6 +50,12 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
                         string.IsNullOrEmpty(n.TurnId) || n.TurnId.Length > 256 ||
                         !ValidNotice(n)))
                     throw new JsonException("Invalid notification journal.");
+                var pending = journal.PendingQuestions ?? journal.Items.Where(n => n.Status == "question")
+                    .Select(n => new PendingChatQuestion(n.ThreadId, n.TurnId, n.QuestionId!)).ToArray();
+                if (pending.Length > PendingCapacity || pending.Any(q => q is null || q.ThreadId is not {Length: > 0 and <= 256} ||
+                    q.TurnId is not {Length: > 0 and <= 256} || q.QuestionId is not {Length: > 0 and <= 1024}))
+                    throw new JsonException("Invalid pending question index.");
+                foreach (var q in pending) _pending[(q.ThreadId, q.QuestionId)] = q;
                 _epoch = journal.Epoch;
                 _sequence = journal.Cursor;
                 _persistedSequence = journal.Cursor;
@@ -130,9 +139,14 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
             while (!stop.IsCancellationRequested)
             {
                 var batch = Read(epoch, cursor);
-                foreach (var item in batch.Items)
+                var labels = await NoticeLabels.ReadAsync(batch.Items, rpc, projects, stop.Token);
+                foreach (var notice in batch.Items)
+                {
+                    var item = labels.TryGetValue(notice.ThreadId, out var label) && notice.Status != "resolved"
+                        ? notice with { Preview = NoticeLabels.Body(label, notice.Preview) } : notice;
                     await WriteFrameAsync(context, item.QuestionId is null ? "task" : "question", batch.Epoch + ":" + item.Sequence,
                         JsonSerializer.Serialize(item, JsonContext.Default.TaskNotice), stop.Token);
+                }
                 await WriteFrameAsync(context, "ready", batch.Epoch + ":" + batch.Cursor,
                     JsonSerializer.Serialize(batch with { Items = [] }, JsonContext.Default.TaskNoticeBatch), stop.Token);
                 epoch = batch.Epoch;
@@ -159,7 +173,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
         await foreach (var _ in _dirty.Reader.ReadAllAsync(stoppingToken))
         {
             TaskNoticeJournal journal;
-            lock (_gate) journal = new(_epoch, _sequence, _history.ToArray(), _discardedThrough);
+            lock (_gate) journal = new(_epoch, _sequence, _history.ToArray(), _discardedThrough, _pending.Values.ToArray());
             try
             {
                 await Configuration.WritePrivateAsync(JournalPath, JsonSerializer.Serialize(journal, JsonContext.Default.TaskNoticeJournal));
@@ -181,7 +195,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
         _dirty.Writer.TryComplete();
         await base.StopAsync(cancellationToken);
         TaskNoticeJournal journal;
-        lock (_gate) journal = new(_epoch, _sequence, _history.ToArray(), _discardedThrough);
+        lock (_gate) journal = new(_epoch, _sequence, _history.ToArray(), _discardedThrough, _pending.Values.ToArray());
         try { await Configuration.WritePrivateAsync(JournalPath, JsonSerializer.Serialize(journal, JsonContext.Default.TaskNoticeJournal)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { logger.LogError("Final notification journal could not be saved ({Kind}).", e.GetType().Name); }

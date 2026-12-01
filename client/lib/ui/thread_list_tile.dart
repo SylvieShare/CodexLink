@@ -7,7 +7,7 @@ class ThreadListTile extends StatefulWidget {
     required this.title,
     this.onRename,
     required this.running,
-    required this.selected,
+    this.hasQuestion = false,
 
     required this.onOpen,
     required this.onArchive,
@@ -23,7 +23,7 @@ class ThreadListTile extends StatefulWidget {
   final String title;
   final Future<void> Function(String)? onRename;
   final bool running;
-  final bool selected;
+  final bool hasQuestion;
 
   final bool externalWriter;
   final bool unread;
@@ -140,21 +140,14 @@ class _ThreadListTileState extends State<ThreadListTile> {
         : const Color(0xff147d64);
     return Material(
       key: ValueKey('thread-surface-${widget.id}'),
-      color: widget.running
-          ? runningColor.withValues(alpha: .10)
-          : widget.selected
-          ? colors.secondaryContainer.withValues(alpha: .7)
-          : Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: widget.selected
-            ? BorderSide(color: colors.primary.withValues(alpha: .55))
-            : BorderSide.none,
-      ),
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         value: widget.closing
             ? 'Закрывается'
+            : widget.hasQuestion
+            ? 'Ожидает вашего ответа'
             : widget.running
             ? 'В работе'
             : null,
@@ -165,20 +158,23 @@ class _ThreadListTileState extends State<ThreadListTile> {
           dense: true,
           title: Row(children:[
             SizedBox(width:26, height:26, child: Stack(alignment:Alignment.center,children:[
-              if (widget.running || widget.busy)
+              if (widget.hasQuestion)
+                Tooltip(message: 'Ожидает вашего ответа', excludeFromSemantics: true, child: Icon(Icons.help_outline_rounded,
+                    key: ValueKey('thread-question-${widget.id}'), size: 21, color: colors.primary))
+              else if (widget.running || widget.busy)
                 SizedBox.square(dimension:17,child:CircularProgressIndicator(
                   key:ValueKey('thread-progress-${widget.id}'),strokeWidth:2,
                   value:MediaQuery.disableAnimationsOf(context) ? .7 : null,
                   color:widget.running ? runningColor : colors.primary,
                   semanticsLabel:widget.running ? 'В работе' : 'Обработка')),
-              if (!widget.running && !widget.busy && widget.unread)
+              if (!widget.hasQuestion && !widget.running && !widget.busy && widget.unread)
                 Tooltip(message:'Новый результат',child:Icon(Icons.task_alt_rounded,
                     key:ValueKey('thread-unread-${widget.id}'),size:20,color:colors.primary)),
               if (widget.externalWriter)
-                Align(alignment:widget.running || widget.busy || widget.unread ? Alignment.bottomRight : Alignment.center,
+                Align(alignment:widget.hasQuestion || widget.running || widget.busy || widget.unread ? Alignment.bottomRight : Alignment.center,
                   child:Semantics(label:'Чатом управляет другой клиент',child:Tooltip(
                     excludeFromSemantics:true, message:'Чатом управляет другой клиент',
-                    child: widget.running || widget.busy || widget.unread
+                    child: widget.hasQuestion || widget.running || widget.busy || widget.unread
                       ? Icon(Icons.lock_rounded,size:12,color:Colors.amber.shade700)
                       : CustomPaint(size:const Size.square(22),painter:_ClientLockPainter(
                           theme.brightness==Brightness.dark ? Colors.amber.shade300 : Colors.amber.shade900))))),

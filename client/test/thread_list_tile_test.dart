@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('running_thread_uses_distinct_color_and_label', (t) async {
+  testWidgets('running_thread_uses_an_indicator_without_tinting_the_row', (t) async {
     for (final brightness in Brightness.values) {
       await t.pumpWidget(
         MaterialApp(
@@ -15,7 +15,6 @@ void main() {
                   id: 'active',
                   title: 'Редактирование',
                   running: true,
-                  selected: true,
 
 
                   onOpen: () {},
@@ -26,7 +25,6 @@ void main() {
                   id: 'idle',
                   title: 'История',
                   running: false,
-                  selected: false,
 
 
                   onOpen: () {},
@@ -45,17 +43,31 @@ void main() {
       final idle = t.widget<Material>(
         find.byKey(const ValueKey('thread-surface-idle')),
       );
-      expect(active.color, isNot(idle.color));
-      expect(active.color!.a, greaterThan(0));
+      expect(active.color, idle.color);
+      expect(active.color, Colors.transparent);
       expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
       expect(find.textContaining('Сегодня'), findsNothing);
       expect(active.shape, isA<RoundedRectangleBorder>());
       expect(
         (active.shape as RoundedRectangleBorder).side.style,
-        BorderStyle.solid,
+        BorderStyle.none,
       );
       expect(t.takeException(), isNull);
     }
+  });
+
+  testWidgets('a pending question takes priority over running and unread indicators', (t) async {
+    Future<void> draw(bool pending) => t.pumpWidget(MaterialApp(home:Scaffold(
+      body:ThreadListTile(id:'q',title:'Палитра',running:true,unread:true,externalWriter:true,
+        hasQuestion:pending,onOpen:(){},onArchive:null,onClose:null))));
+    await draw(true);
+    expect(find.byTooltip('Ожидает вашего ответа'), findsOneWidget);
+    expect(find.byKey(const ValueKey('thread-progress-q')), findsNothing);
+    expect(find.byTooltip('Чатом управляет другой клиент'), findsOneWidget);
+    expect(find.text('Палитра'), findsOneWidget);
+    await draw(false);
+    expect(find.byTooltip('Ожидает вашего ответа'), findsNothing);
+    expect(find.byKey(const ValueKey('thread-progress-q')), findsOneWidget);
   });
 
   {
@@ -79,7 +91,6 @@ void main() {
                   id: 'one',
                   title: 'Название чата',
                   running: running,
-                  selected: false,
 
                   busy: busy,
                   archived: archived,
@@ -166,7 +177,6 @@ void main() {
                     id: '$i',
                     title: 'Чат $i',
                     running: false,
-                    selected: false,
 
 
                     onOpen: () => actions++,

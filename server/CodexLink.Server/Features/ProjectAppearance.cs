@@ -52,7 +52,7 @@ public sealed class ProjectAppearance(Configuration configuration)
         return null;
     }
 
-    public async Task<(string? Name, string? Color, byte[]? Icon)> ResolveAsync(JsonNode project, JsonObject? settings, CancellationToken ct)
+    public async Task<(string? Name, string? Color, byte[]? Icon)> ResolveAsync(JsonNode project, JsonObject? settings, CancellationToken ct, bool includeIcon = true)
     {
         var root = Root(project);
         if (string.IsNullOrEmpty(root)) return default;
@@ -62,6 +62,7 @@ public sealed class ProjectAppearance(Configuration configuration)
         if (name is not { Length: > 0 and <= 120 } || name.Any(char.IsControl)) name = null;
         var color = Field(options, "color");
         if (!ValidColor(color)) color = null;
+        if (!includeIcon) return (name, color, null);
         var filename = Field(options, "icon");
         if (filename is { Length: > 0 and <= 128 } && filename.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
             && filename.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.'))
@@ -78,9 +79,9 @@ public sealed class ProjectAppearance(Configuration configuration)
         return (name, color, null);
     }
 
-    public async Task DescribeAsync(JsonNode project, JsonObject? settings, CancellationToken ct)
+    public async Task DescribeAsync(JsonNode project, JsonObject? settings, CancellationToken ct, bool includeIcon = true)
     {
-        var (name, color, icon) = await ResolveAsync(project, settings, ct);
+        var (name, color, icon) = await ResolveAsync(project, settings, ct, includeIcon);
         if (name is null && color is null && icon is null) return;
         project["appearance"] = Json.Object(("displayName", name), ("color", color),
             ("iconRevision", icon is null ? null : Convert.ToHexString(SHA256.HashData(icon))));

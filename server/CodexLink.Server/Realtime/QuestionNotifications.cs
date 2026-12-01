@@ -7,6 +7,23 @@ namespace CodexLink.Server.Realtime;
 
 public sealed partial class TaskNotifications
 {
+    private const int PendingCapacity = 4096;
+    private readonly Dictionary<(string ThreadId, string QuestionId), PendingChatQuestion> _pending = new();
+
+    public void MarkQuestionRows(JsonNode? list)
+    {
+        if (list?["data"] is not JsonArray rows) return;
+        lock (_gate)
+        {
+            var pending = _pending.Values.Select(q => q.ThreadId).ToHashSet(StringComparer.Ordinal);
+            foreach (var row in rows.OfType<JsonObject>())
+                row["hasPendingQuestion"] = row.String("id") is { } id && pending.Contains(id);
+        }
+    }
+
+    private void PublishQuestionState(string threadId, bool pending) =>
+        events.Publish("thread/questions/changed", Json.Object(("threadId", threadId), ("hasPendingQuestion", pending)));
+
     private static string QuestionNoticeId(string thread, string question, string status) =>
         "q:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(thread + "\n" + question))) + ":" + status;
 
@@ -38,22 +55,37 @@ public sealed partial class TaskNotifications
     private void Question(string? thread, string? turn, string question, string preview)
     {
         if (string.IsNullOrEmpty(thread) || string.IsNullOrEmpty(turn) || thread.Length > 256 || turn.Length > 256 || question.Length > 1024) return;
-        if (_history.Any(n => n.ThreadId == thread && n.QuestionId == question)) return;
+        if (_pending.ContainsKey((thread, question)) || _history.Any(n => n.ThreadId == thread && n.QuestionId == question)) return;
+        if (_pending.Count >= PendingCapacity)
+        {
+            var evicted = _pending.Values.First();
+            _pending.Remove((evicted.ThreadId, evicted.QuestionId));
+            if (evicted.ThreadId != thread && !_pending.Values.Any(q => q.ThreadId == evicted.ThreadId))
+                PublishQuestionState(evicted.ThreadId, false);
+        }
+        var first = !_pending.Values.Any(q => q.ThreadId == thread);
+        _pending[(thread, question)] = new(thread, turn, question);
+        if (first) PublishQuestionState(thread, true);
         preview = string.Join(' ', preview.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (preview.Length > 240) preview = preview[..(char.IsHighSurrogate(preview[238]) ? 238 : 239)] + "…";
         if (preview.Length == 0) preview = "Откройте чат, чтобы ответить на вопрос.";
         AddNotice(new(++_sequence, QuestionNoticeId(thread, question, "question"), thread, turn, "question", DateTimeOffset.UtcNow, question, preview));
     }
 
-    private void ResolveQuestions(Func<TaskNotice, bool> matches)
+    private void ResolveQuestions(Func<PendingChatQuestion, bool> matches)
     {
-        foreach (var notice in _history.Where(n => n.Status == "question" && matches(n)).ToArray())
+        var resolved = _pending.Values.Where(matches).ToArray();
+        foreach (var notice in resolved)
         {
             // Replace the earlier alert so reconnect replay cannot briefly
             // re-alert a question that has already been answered elsewhere.
-            _history.Remove(notice);
-            AddNotice(notice with { Sequence = ++_sequence, Id = QuestionNoticeId(notice.ThreadId, notice.QuestionId!, "resolved"), Status = "resolved", Preview = null, CompletedAt = DateTimeOffset.UtcNow });
+            _pending.Remove((notice.ThreadId, notice.QuestionId));
+            _history.RemoveAll(n => n.ThreadId == notice.ThreadId && n.QuestionId == notice.QuestionId);
+            AddNotice(new(++_sequence, QuestionNoticeId(notice.ThreadId, notice.QuestionId, "resolved"),
+                notice.ThreadId, notice.TurnId, "resolved", DateTimeOffset.UtcNow, notice.QuestionId));
         }
+        foreach (var thread in resolved.Select(q => q.ThreadId).Distinct())
+            if (!_pending.Values.Any(q => q.ThreadId == thread)) PublishQuestionState(thread, false);
     }
 
     private void CaptureQuestions(string method, JsonNode? parameters)
