@@ -16,6 +16,7 @@ import 'question_prompt.dart';
 import 'queued_input_bar.dart';
 import 'composer_status_bar.dart';
 import 'file_preview.dart';
+import 'apk_card.dart';
 import 'gateway_connection_button.dart';
 import 'project_group_header.dart';
 import 'assistant_markdown.dart';
@@ -380,19 +381,29 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                           })),
                           if (controller.loading && controller.items.isEmpty)
                             const Positioned(top:0,left:0,right:0,child:LinearProgressIndicator(minHeight: 2)),
-                          if (!_follow)
-                            Positioned(
-                              right: 24,
-                              bottom: 16,
-                              child: FilledButton.tonalIcon(
-                                onPressed: _returnToLatest,
-                                icon: const Icon(
-                                  Icons.arrow_downward,
-                                  size: 16,
+                          Positioned(
+                            right: 24,
+                            bottom: 16,
+                            child: IgnorePointer(
+                              ignoring: _follow,
+                              child: ExcludeSemantics(
+                                excluding: _follow,
+                                child: AnimatedSwitcher(
+                                  duration: MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero : const Duration(milliseconds: 180),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeIn,
+                                  child: _follow
+                                      ? const SizedBox.shrink()
+                                      : FilledButton.tonalIcon(
+                                          onPressed: _returnToLatest,
+                                          icon: const Icon(Icons.arrow_downward, size: 16),
+                                          label: const Text('К последнему сообщению'),
+                                        ),
                                 ),
-                                label: const Text('К последнему сообщению'),
                               ),
                             ),
+                          ),
                         ],
                       ),
                     ),
@@ -1620,6 +1631,10 @@ class MessageTile extends StatelessWidget {
                     runSpacing: 6,
                     children: [
                       for (final reference in references)
+                        if (reference['type'] != 'skill' && isInstallableApk(reference['path'] as String? ?? ''))
+                          ApkCard(api: controller.api, uri: workspaceFileUri(controller, reference['path'] as String, download: true),
+                              name: reference['name'] as String? ?? 'Приложение')
+                        else
                         ActionChip(
                           avatar: Icon(
                             reference['type'] == 'skill'
@@ -1648,7 +1663,10 @@ class MessageTile extends StatelessWidget {
                       runSpacing: 6,
                       children: files
                           .map(
-                            (file) => ActionChip(
+                            (file) => isInstallableApk(file['name'] as String? ?? '')
+                                ? ApkCard(api: controller.api, uri: controller.api.uri('/api/attachments/${file['attachmentId']}'),
+                                    name: file['name'] as String)
+                                : ActionChip(
                               avatar: const Icon(Icons.attach_file, size: 14),
                               label: Text(
                                 file['name'] as String? ?? 'Вложение',

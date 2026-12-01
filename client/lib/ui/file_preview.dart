@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import '../data/api_client.dart';
 import 'chat_image.dart';
-import 'apk_install_dialog.dart';
+import 'apk_card.dart';
 import 'package:flutter/foundation.dart';
 import '../platform/svg_preview.dart';
 import '../platform/transport.dart' as transport;
@@ -23,19 +23,23 @@ Uri workspaceFileUri(
   if (download) 'download': 'true',
 });
 
+String? workspaceLinkPath(String href) {
+  try {
+    final uri = Uri.tryParse(href);
+    if (uri == null || !_workspaceUri(uri)) return null;
+    return Uri.decodeFull(href).replaceFirst(RegExp(r'#L?\d+.*$'), '')
+        .replaceFirst(RegExp(r':\d+(?::\d+)?$'), '');
+  } on ArgumentError { return null; } on FormatException { return null; }
+}
+
 Future<void> openConversationLink(
   BuildContext context,
   ConversationController controller,
   String href,
   void Function(Object) onError,
 ) async {
-  final uri = Uri.tryParse(href);
-  if (uri == null || !_workspaceUri(uri)) return;
-  var path = Uri.decodeFull(href);
-  // Source links may include line anchors; those aren't part of the filename.
-  path = path
-      .replaceFirst(RegExp(r'#L?\d+.*$'), '')
-      .replaceFirst(RegExp(r':\d+(?::\d+)?$'), '');
+  final path = workspaceLinkPath(href);
+  if (path == null) return;
   final name = path.replaceAll('\\','/').split('/').last;
   await showFilePreview(
     context,
@@ -47,17 +51,14 @@ Future<void> openConversationLink(
   );
 }
 
-bool _installable(String name) =>
+bool isInstallableApk(String name) =>
     defaultTargetPlatform == TargetPlatform.android && name.toLowerCase().endsWith('.apk');
 
 Future<void> openAttachment(BuildContext context, ConversationController controller, JsonMap file) {
   final name = file['name'] as String;
-  if (!_installable(name)) return controller.download(file);
+  if (!isInstallableApk(name)) return controller.download(file);
   final id = Uri.encodeComponent(file['id'] as String);
-  return showDialog<void>(
-    context: context,
-    builder: (_) => ApkInstallDialog(api: controller.api, uri: controller.api.uri('/api/attachments/$id'), name: name),
-  );
+  return showApkSheet(context, controller.api, controller.api.uri('/api/attachments/$id'), name);
 }
 
 Future<void> showFilePreview(
@@ -67,11 +68,9 @@ Future<void> showFilePreview(
   String name,
   void Function(Object) onError, {
   Uri? downloadUri,
-}) => showDialog<void>(
+}) => isInstallableApk(name) ? showApkSheet(context, controller.api, downloadUri ?? uri, name) : showDialog<void>(
   context: context,
-  builder: (_) => _installable(name)
-    ? ApkInstallDialog(api:controller.api,uri:downloadUri ?? uri,name:name)
-    : _FileDialog(
+  builder: (_) => _FileDialog(
     controller: controller,
     uri: uri,
     downloadUri: downloadUri ?? uri,

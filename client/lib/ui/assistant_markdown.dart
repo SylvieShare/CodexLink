@@ -1,12 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/api_client.dart';
 import '../data/conversation_controller.dart';
 import 'file_preview.dart';
+import 'apk_card.dart';
+
+import 'package:markdown/markdown.dart' as md;
+
 import 'markdown_image_run.dart';
 
 /// Render raw protocol text with the same Markdown rules during and after a turn.
@@ -75,8 +80,12 @@ class _AssistantMarkdownState extends State<AssistantMarkdown> {
     }
     return MarkdownBody(
       data: _visible,
-      blockSyntaxes:const [ImageRunSyntax()],
-      builders:{'image-run':ImageParagraphBuilder(widget.controller,widget.onError)},
+      blockSyntaxes: const [ImageRunSyntax()],
+      inlineSyntaxes: [if (defaultTargetPlatform == TargetPlatform.android) _ApkLinkSyntax()],
+      builders: {
+        'image-run': ImageParagraphBuilder(widget.controller, widget.onError),
+        'apk-card': _ApkLinkBuilder(widget.controller),
+      },
       selectable: true,
       styleSheet: _style,
       imageBuilder: (uri, title, alt) => ConversationImage(
@@ -109,5 +118,53 @@ class _AssistantMarkdownState extends State<AssistantMarkdown> {
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+}
+
+class _ApkLinkSyntax extends md.LinkSyntax {
+  @override
+  Iterable<md.Node>? close(
+    md.InlineParser parser,
+    md.SimpleDelimiter opener,
+    md.Delimiter? closer, {
+    String? tag,
+    required List<md.Node> Function() getChildren,
+  }) {
+    final nodes = super.close(
+      parser,
+      opener,
+      closer,
+      tag: tag,
+      getChildren: getChildren,
+    );
+    return nodes?.map((node) {
+      if (node is md.Element && node.tag == 'a') {
+        final path = workspaceLinkPath(node.attributes['href'] ?? '');
+        if (path != null && isInstallableApk(path)) {
+          return md.Element.empty('apk-card')..attributes['path'] = path;
+        }
+      }
+      return node;
+    }).toList();
+  }
+}
+
+class _ApkLinkBuilder extends MarkdownElementBuilder {
+  _ApkLinkBuilder(this.controller);
+  final ConversationController controller;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final path = element.attributes['path']!;
+    return ApkCard(
+      api: controller.api,
+      uri: workspaceFileUri(controller, path, download: true),
+      name: path.replaceAll('\\\\', '/').split('/').last,
+    );
   }
 }

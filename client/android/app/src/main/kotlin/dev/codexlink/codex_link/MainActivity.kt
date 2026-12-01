@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private val visibilityOwner = Any()
     private var visibleThread: String? = null
     private var packagePermission: MethodChannel.Result? = null
+    private lateinit var packages: ApkPackages
     private var resumed = false
     private var pendingThread: String? = null
 
@@ -33,7 +34,9 @@ class MainActivity : FlutterActivity() {
                 result.success(mapOf("version" to info.versionName, "supportedAbis" to Build.SUPPORTED_ABIS.toList()))
             }
         }
-        MethodChannel(engine.dartExecutor.binaryMessenger, "codexlink/packages").setMethodCallHandler { call, result ->
+        val packageChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "codexlink/packages")
+        packages = ApkPackages(this, packageChannel)
+        packageChannel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "allowSource" -> if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) result.success(true)
@@ -43,19 +46,7 @@ class MainActivity : FlutterActivity() {
                             startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName")), 740)
                         }
-                    "openInstaller" -> {
-                        val root = java.io.File(cacheDir, "codexlink-apk").canonicalFile
-                        val file = java.io.File(call.argument<String>("path")!!).canonicalFile
-                        require(file.parentFile == root && file.isFile && file.name.endsWith(".apk"))
-                        @Suppress("DEPRECATION")
-                        require(packageManager.getPackageArchiveInfo(file.path,0) != null)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(this,"$packageName.packages",file)
-                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply {
-                                clipData = android.content.ClipData.newRawUri("APK",uri)
-                            })
-                        result.success(null)
-                    }
+                    "preview", "status", "install" -> packages.handle(call.method, call.arguments as Map<*, *>, result)
                     else -> result.notImplemented()
                 }
             } catch (_:Exception) {
@@ -182,8 +173,8 @@ class MainActivity : FlutterActivity() {
         super.onWindowFocusChanged(hasFocus)
         publishVisibility()
     }
-    override fun onResume() { super.onResume(); resumed = true; publishVisibility(); startIfEnabled() }
-    override fun onPause() { resumed = false; publishVisibility(); super.onPause() }
+    override fun onResume() { super.onResume(); resumed = true; if (::packages.isInitialized) packages.resumed(); publishVisibility(); startIfEnabled() }
+    override fun onPause() { if (::packages.isInitialized) packages.paused(); resumed = false; publishVisibility(); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); acceptIntent(intent) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent) }
     private fun acceptIntent(intent: Intent?) {

@@ -182,10 +182,11 @@ app.MapGet("/api/threads/{id}/mcp", async (string id, string? cursor, SessionSer
     await sessions.AuthorizeAsync(id, ct);
     return JsonResult(await catalog.McpAsync(id, cursor, ct));
 });
-app.MapGet("/api/threads/{id}/file", async (string id, string path, bool? download, SessionService sessions, HttpContext context, CancellationToken ct) =>
+app.MapGet("/api/threads/{id}/file", async (string id, string path, bool? download, bool? apkPreview, SessionService sessions, HttpContext context, CancellationToken ct) =>
 {
     var project = await sessions.AuthorizeAsync(id, ct);
     var file = WorkspaceFiles.Resolve(project.Path, path);
+    if (apkPreview == true) return await ApkPreview.ReadAsync(file, Path.GetFileName(file), ct);
     if (download != true && new FileInfo(file).Length > 32 * 1024 * 1024)
         throw new ApiException(413, "preview_too_large", "Размер файла превышает 32 МиБ. Используйте кнопку скачивания.");
     context.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:;";
@@ -244,10 +245,11 @@ app.MapPost("/api/attachments", async (string threadId, AttachmentStore attachme
     context.Response.Headers.Location = "/api/attachments/" + result.Id;
     return TypedResults.Json(result, JsonContext.Default.AttachmentRecord, statusCode: 201);
 });
-app.MapGet("/api/attachments/{id}", async (string id, bool? preview, AttachmentStore attachments, SessionService sessions, CancellationToken ct) =>
+app.MapGet("/api/attachments/{id}", async (string id, bool? preview, bool? apkPreview, AttachmentStore attachments, SessionService sessions, CancellationToken ct) =>
 {
     var file = attachments.Get(id);
     await sessions.AuthorizeAsync(file.ThreadId, ct);
+    if (apkPreview == true) return await ApkPreview.ReadAsync(attachments.PathFor(id), file.Name, ct);
     return TypedResults.PhysicalFile(attachments.PathFor(id), file.ContentType, preview == true && file.IsImage ? null : file.Name, enableRangeProcessing: true);
 });
 app.MapDelete("/api/attachments/{id}", async (string id, bool? cleanup, SessionService sessions) =>

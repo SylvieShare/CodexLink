@@ -1,6 +1,6 @@
 """Black-box contract tests for either the managed or published AOT executable."""
 
-import concurrent.futures, hashlib, http.client, json, os, secrets, shlex, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.parse, urllib.request, uuid
+import concurrent.futures, io, zipfile, hashlib, http.client, json, os, secrets, shlex, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 from websockets.sync.client import connect
 
@@ -153,6 +153,24 @@ class GatewayFixture(unittest.TestCase):
         )
 
 class GatewayTests(GatewayFixture):
+    def test_apk_preview_only_returns_resources_with_file_and_attachment_authorization(self):
+        tid = self.create()
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, 'w') as archive:
+            for name in ['AndroidManifest.xml', 'resources.arsc', 'res/mipmap/icon.png', 'classes.dex', 'assets/private.txt']:
+                archive.writestr(name, b'test')
+        name = 'preview.apk'
+        (self.data / name).write_bytes(payload.getvalue())
+        record = self.upload(tid, payload.getvalue(), name)[1]
+        for path in [f'/api/threads/{tid}/file?path={name}&apkPreview=true', f"/api/attachments/{record['id']}?apkPreview=true"]:
+            self.assertEqual(self.request('GET', path, auth=False)[0], 401)
+            code, data, headers = self.request('GET', path, raw=True)
+            self.assertEqual(code, 200)
+            self.assertTrue(headers['Content-Type'].startswith('application/vnd.codexlink.apk-preview+zip'))
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                self.assertEqual(set(archive.namelist()), {'AndroidManifest.xml','resources.arsc','res/mipmap/icon.png'})
+        self.assertEqual(self.request('GET', f'/api/threads/{tid}/file?path=../other.apk&apkPreview=true')[0], 403)
+
     def test_auth_origin_cookie_and_allowlist(self):
         self.assertEqual(self.request("GET", "/api/projects", auth=False)[0], 401)
         self.assertEqual(
@@ -206,11 +224,15 @@ class GatewayTests(GatewayFixture):
             self.request("GET", "/api/operations/" + rid)[1]["state"], "accepted"
         )
 
-    def test_steer_expected_turn_and_project_serialization(self):
+    def test_concurrent_chats_in_one_project_keep_independent_turns(self):
         tid = self.create()
         other = self.create()
-        turn = self.send(tid, "hold")[1]["turn"]["id"]
-        self.assertEqual(self.send(other)[1]["code"], "project_busy")
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(lambda chat: self.send(chat, "hold"), (tid, other))
+        self.assertEqual([first[0], second[0]], [200, 200])
+        turn, other_turn = first[1]["turn"]["id"], second[1]["turn"]["id"]
+        self.assertEqual(self.send(tid, "another turn")[0], 409)
+        self.assertEqual(self.request("GET", f"/api/threads/{other}")[1]["activeTurnId"], other_turn)
         body = {
             "requestId": str(uuid.uuid4()),
             "text": "direction",
@@ -231,6 +253,9 @@ class GatewayTests(GatewayFixture):
                 self.request("GET", f"/api/threads/{tid}")[1]["activeTurnId"] is None
             )
         )
+        next_turn = self.send(tid, "hold")[1]["turn"]["id"]
+        self.assertEqual(self.request("POST", f"/api/threads/{tid}/turns/{next_turn}/interrupt")[0], 200)
+        self.assertEqual(self.request("GET", f"/api/threads/{other}")[1]["activeTurnId"], other_turn)
         self.assertEqual(self.calls("turn/steer")[0]["params"]["expectedTurnId"], turn)
 
     def test_disconnect_does_not_cancel_and_replay_has_offsets(self):
@@ -421,21 +446,14 @@ class GatewayTests(GatewayFixture):
             self.proc.wait(3)
             self.assertLess(time.monotonic() - start, 3)
 
-    def test_active_goal_reserves_project_and_pause_releases_it(self):
-        tid = self.create()
-        other = self.create()
-        self.request(
-            "PUT", f"/api/threads/{tid}/goal", {"objective": "reserved project"}
-        )
-        self.assertEqual(self.send(other)[1]["code"], "project_busy")
-        self.assertEqual(
-            self.request(
-                "PUT", f"/api/threads/{other}/goal", {"objective": "conflicting goal"}
-            )[1]["code"],
-            "project_busy",
-        )
-        self.request("PUT", f"/api/threads/{tid}/goal", {"status": "paused"})
-        self.assertEqual(self.send(other)[0], 200)
+    def test_active_goals_and_turns_are_scoped_to_their_own_chat(self):
+        tid, other = self.create(), self.create()
+        for chat in [tid, other]:
+            self.assertEqual(self.request("PUT", f"/api/threads/{chat}/goal", {"objective": "own task"})[0], 200)
+        turn = self.send(other, "hold")[1]["turn"]["id"]
+        self.request("POST", f"/api/threads/{other}/turns/{turn}/interrupt")
+        self.assertEqual(self.request("GET", f"/api/threads/{other}/goal")[1]["goal"]["status"], "paused")
+        self.assertEqual(self.request("GET", f"/api/threads/{tid}/goal")[1]["goal"]["status"], "active")
 
 
 class IntegrationFeatureTests(GatewayFixture):

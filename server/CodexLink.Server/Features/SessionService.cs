@@ -43,7 +43,6 @@ public sealed partial class SessionService
     private readonly ProjectCatalog _projects;
     private readonly Realtime.EventHub _events;
     private readonly ConcurrentDictionary<string, SessionState> _sessions = new();
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _projectGates = new();
 
     public SessionService(Configuration config, CodexRpc rpc, AttachmentStore attachments, Operations operations, ComposerCatalog catalog, MediaStore media, ProjectCatalog projects, Realtime.EventHub events, SharedChatPermissions sharedPermissions)
     {
@@ -230,14 +229,6 @@ public sealed partial class SessionService
             session.ActiveTurn = turns.FirstOrDefault(t => t.String("status") == "inProgress").String("id");
     }
 
-    private void EnsureProjectAvailable(string id, SessionState session)
-    {
-        if (_sessions.Any(s => s.Key != id && s.Value.Project.Id == session.Project.Id &&
-            !s.Value.Archived && !(s.Value.Closed && !s.Value.CloseRequested) &&
-            (s.Value.ActiveTurn is not null || s.Value.Goal.String("status") == "active")))
-            throw new ApiException(409, "project_busy", "В этом проекте уже выполняется задача или цель. Завершите или приостановите её.");
-    }
-
     private void SetExternalWriter(string id, SessionState session, bool external)
     {
         if (session.ExternalWriter == external) return;
@@ -407,8 +398,6 @@ public sealed partial class SessionService
         {
             await AuthorizeAsync(id);
             var session = _sessions[id];
-            var projectGate = _projectGates.GetOrAdd(session.Project.Id, _ => new SemaphoreSlim(1, 1));
-            await projectGate.WaitAsync();
             await session.Gate.WaitAsync();
             try
             {
@@ -419,13 +408,7 @@ public sealed partial class SessionService
                 if (automatic) expectedTurn = session.ActiveTurn;
                 if (expectedTurn is null && session.ActiveTurn is not null) throw new ApiException(409, "thread_busy", "Задача выполняется. Отправьте уточнение.");
                 if (expectedTurn is not null && expectedTurn != session.ActiveTurn) throw new ApiException(409, "turn_changed", "Шаг завершился или изменился. Черновик сохранён. Проверьте чат перед повторной отправкой.");
-                // Steering an already-running thread must remain available even
-                // when another client has concurrent work in this directory.
-                if (expectedTurn is null)
-                {
-                    EnsureProjectAvailable(id, session);
-                    await ApplySharedPermissionsAsync(id, session);
-                }
+                if (expectedTurn is null) await ApplySharedPermissionsAsync(id, session);
                 var input = await _attachments.BuildInputAsync(id, request.Text, request.AttachmentIds ?? []);
                 await _catalog.AddInputsAsync(input, session.Project.Path, request.References ?? []);
                 if (automatic && !immediate && expectedTurn is not null)
@@ -443,7 +426,7 @@ public sealed partial class SessionService
                 if (session.TurnEventVersion == eventVersion) session.ActiveTurn = expectedTurn ?? response?["turn"].String("id");
                 return response;
             }
-            finally { session.Gate.Release(); projectGate.Release(); }
+            finally { session.Gate.Release(); }
         });
     }
 
@@ -470,19 +453,13 @@ public sealed partial class SessionService
         if (request.Status is not null && request.Status is not ("active" or "paused")) throw new ApiException(400, "invalid_goal_status", "Цель можно активировать или приостановить.");
         if (request.BudgetSpecified && request.TokenBudget is <= 0) throw new ApiException(400, "invalid_budget", "Бюджет должен быть целым положительным числом.");
         var session = _sessions[id];
-        var projectGate = _projectGates.GetOrAdd(session.Project.Id, _ => new SemaphoreSlim(1, 1));
-        await projectGate.WaitAsync();
         await session.Gate.WaitAsync();
         try
         {
             await ResumeInsideLockAsync(id, session);
             if (session.ControlReason is not null) throw new ApiException(409, "thread_read_only", session.ControlReason);
-            if (request.Status != "paused")
-            {
-                EnsureProjectAvailable(id, session);
-                if (session.ActiveTurn is null && session.Goal.String("status") != "active")
-                    await ApplySharedPermissionsAsync(id, session);
-            }
+            if (request.Status != "paused" && session.ActiveTurn is null && session.Goal.String("status") != "active")
+                await ApplySharedPermissionsAsync(id, session);
             var parameters = Json.Object(("threadId", id), ("origin", "user"));
             if (request.Objective is not null) parameters["objective"] = request.Objective;
             if (request.Status is not null) parameters["status"] = request.Status;
@@ -491,7 +468,7 @@ public sealed partial class SessionService
             session.Goal = result?["goal"].Copy();
             return result;
         }
-        finally { session.Gate.Release(); projectGate.Release(); }
+        finally { session.Gate.Release(); }
     }
 
     public async Task<JsonNode?> ClearGoalAsync(string id)

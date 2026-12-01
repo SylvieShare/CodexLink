@@ -24,10 +24,16 @@ public static class WorkspaceFiles
             throw new ApiException(400, "invalid_path", "Недопустимый путь к файлу.");
         if (path.StartsWith("sandbox:", StringComparison.Ordinal)) path = path[8..];
         if (path.StartsWith("file:", StringComparison.Ordinal) && Uri.TryCreate(path, UriKind.Absolute, out var uri)) path = uri.LocalPath;
-        var target = Canonical(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
+        var candidate = Path.GetFullPath(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
         var allowed = Canonical(root);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!target.StartsWith(Path.EndsInDirectorySeparator(allowed) ? allowed : allowed + Path.DirectorySeparatorChar, comparison))
+        bool Within(string file, string directory) => file.StartsWith(
+            Path.EndsInDirectorySeparator(directory) ? directory : directory + Path.DirectorySeparatorChar, comparison);
+        // Reject unrelated paths before probing their components (including network shares).
+        if (!Within(candidate, Path.GetFullPath(root)) && !Within(candidate, allowed))
+            throw new ApiException(403, "file_outside_workspace", "Можно открывать только файлы из рабочей папки чата.");
+        var target = Canonical(candidate);
+        if (!Within(target, allowed))
             throw new ApiException(403, "file_outside_workspace", "Можно открывать только файлы из рабочей папки чата.");
         if (!File.Exists(target)) throw new ApiException(404, "file_missing", "Файл перемещён или удалён.");
         return target;

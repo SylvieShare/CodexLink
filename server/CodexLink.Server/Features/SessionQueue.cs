@@ -37,7 +37,6 @@ public sealed partial class SessionService
             {
                 if (session.ControlReason is not null) throw new ApiException(409, "thread_read_only", session.ControlReason);
                 await ResumeInsideLockAsync(id, session);
-                if (session.ActiveTurn is null) EnsureProjectAvailable(id, session);
                 var input = await _attachments.BuildInputAsync(id, request.Text, request.AttachmentIds ?? []);
                 await _catalog.AddInputsAsync(input, session.Project.Path, request.References ?? []);
                 return await AddQueuedInputAsync(id, request, input);
@@ -72,7 +71,6 @@ public sealed partial class SessionService
                     throw new ApiException(409, "turn_changed", "Текущий шаг изменился. Сообщение осталось в очереди.");
                 if (send && session.ActiveTurn is null)
                 {
-                    EnsureProjectAvailable(id, session);
                     await ApplySharedPermissionsAsync(id, session);
                     await _rpc.CallAsync("thread/queue/start", Json.Object(("threadId", id), ("queuedSubmissionId", queuedId)));
                     return Json.Object(("state", "sent"));
