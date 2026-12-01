@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -21,7 +20,8 @@ import urllib.request
 
 @contextmanager
 def isolated_home():
-    root = Path(tempfile.mkdtemp(prefix='cld-'))
+    directory = tempfile.TemporaryDirectory(prefix='cld-')
+    root = Path(directory.name)
     try:
         yield root
     finally:
@@ -29,7 +29,8 @@ def isolated_home():
         # finish. Bound cleanup retries and report a persistent failure.
         for attempt in range(60):
             try:
-                shutil.rmtree(root)
+                # TemporaryDirectory also clears read-only Git pack files on Windows.
+                directory.cleanup()
                 break
             except FileNotFoundError:
                 if not root.exists(): break

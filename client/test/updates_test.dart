@@ -39,7 +39,7 @@ JsonMap releaseJson({
         'name': 'CodexLink-v$version-$suffix',
         'state': 'uploaded',
         'browser_download_url':
-            'https://github.com/mysteriousmy/CodexLink/releases/download/v$version/CodexLink-v$version-$suffix',
+            'https://github.com/SylvieShare/CodexLink/releases/download/v$version/CodexLink-v$version-$suffix',
       },
   ],
 };
@@ -73,7 +73,7 @@ class UpdatesFixture {
         githubCalls.add(request);
         expect(
           request.url.toString(),
-          'https://api.github.com/repos/mysteriousmy/CodexLink/releases/latest',
+          'https://api.github.com/repos/SylvieShare/CodexLink/releases/latest',
         );
         expect(request.headers.containsKey('Authorization'), isFalse);
         expect(request.headers.containsKey('Cookie'), isFalse);
@@ -145,7 +145,7 @@ void main() {
       final extension = target.startsWith('linux') ? 'tar.gz' : 'zip';
       expect(
         info.serverAsset(target)!.url.toString(),
-        'https://github.com/mysteriousmy/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-$target.$extension',
+        'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-$target.$extension',
       );
     }
     for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
@@ -239,7 +239,7 @@ void main() {
     expect(ReleaseInfo.fromJson(value).assets, isEmpty);
   });
 
-  test('published_github_assets_match_real_release_package_names', () {
+  test('fork_assets_match_release_package_names', () {
     final info = ReleaseInfo.fromJson(publishedReleaseFixture);
     expect(info.version.toString(), '0.1.9');
     expect(
@@ -269,7 +269,7 @@ void main() {
           )!
           .url
           .toString(),
-      'https://github.com/mysteriousmy/CodexLink/releases/download/v0.1.9/CodexLink-v0.1.9-android-arm64-v8a.apk',
+      'https://github.com/SylvieShare/CodexLink/releases/download/v0.1.9/CodexLink-v0.1.9-android-arm64-v8a.apk',
     );
   });
 
@@ -484,8 +484,8 @@ void main() {
     await t.ensureVisible(find.text('下载服务端'));
     await t.tap(find.text('下载服务端'));
     expect(opened.map((u) => u.toString()), [
-      'https://github.com/mysteriousmy/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-android-arm64-v8a.apk',
-      'https://github.com/mysteriousmy/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-linux-x64.tar.gz',
+      'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-android-arm64-v8a.apk',
+      'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-linux-x64.tar.gz',
     ]);
     final calls = f.githubCalls.length;
     await t.tap(find.text('重新检查'));
@@ -523,7 +523,7 @@ void main() {
     await t.tap(find.text('下载服务端'));
     expect(
       opened.toString(),
-      'https://github.com/mysteriousmy/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-windows-arm64.zip',
+      'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-windows-arm64.zip',
     );
   });
 

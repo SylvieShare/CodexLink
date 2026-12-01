@@ -47,7 +47,7 @@ else:
     fd = os.open(properties, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as out:
         out.write(
-            f"storePassword={password}\nkeyPassword={password}\nkeyAlias=codexlink\nstoreFile={key}\n"
+            f"storePassword={password}\nkeyPassword={password}\nkeyAlias=codexlink\nstoreFile={key.as_posix()}\n"
         )
     print(
         "Created private release key in .local and android/key.properties. Keep both for future APK upgrades."

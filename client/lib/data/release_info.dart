@@ -2,7 +2,7 @@ import 'package:pub_semver/pub_semver.dart';
 
 import 'api_client.dart';
 
-const releaseRepository = 'mysteriousmy/CodexLink';
+const releaseRepository = 'SylvieShare/CodexLink';
 const compiledClientVersion = String.fromEnvironment(
   'CODEXLINK_VERSION',
   defaultValue: '0.2.0',

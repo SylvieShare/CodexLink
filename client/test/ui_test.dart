@@ -6,6 +6,7 @@ import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/ui/conversation_screen.dart';
 import 'package:codex_link/ui/composer_commands.dart';
 import 'package:codex_link/ui/home_screen.dart';
+import 'package:codex_link/ui/file_preview.dart';
 import 'package:codex_link/ui/usage_panels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,55 @@ void main() {
           {'id': 'p', 'name': '我的项目'},
         ]
         ..projectId = 'p';
+  testWidgets('Android history fetches media only after opening it', (t) async {
+    final requests = <Uri>[];
+    final c = app.AppController(
+      api: ApiClient(
+        client: MockClient((request) async {
+          requests.add(request.url);
+          return http.Response(
+            'preview',
+            200,
+            headers: {'content-type': 'text/plain'},
+          );
+        }),
+      ),
+    );
+    addTearDown(c.dispose);
+    final conversation = c.conversation..threadId = 'media-thread';
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              MediaPreview(
+                controller: conversation,
+                media: const {'id': 'render', 'name': 'map.png'},
+                onError: (e) => fail('$e'),
+              ),
+              ConversationImage(
+                controller: conversation,
+                source: Uri.parse('https://example.com/image.jpg'),
+                name: 'image.jpg',
+                onError: (e) => fail('$e'),
+              ),
+              AttachmentPreview(
+                controller: conversation,
+                id: 'upload',
+                name: 'upload.png',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(Image), findsNothing);
+    expect(requests, isEmpty);
+    await t.tap(find.byType(MediaPreview));
+    await t.pumpAndSettle();
+    expect(requests.map((uri) => uri.path), ['/api/media/render']);
+    expect(find.text('preview'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   testWidgets(
     'missing five hour quota is hidden with weekly quota and unknown today',
     (t) async {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:convert';
@@ -7,6 +8,9 @@ import '../platform/svg_preview.dart';
 import '../platform/transport.dart' as transport;
 
 import '../data/conversation_controller.dart';
+
+bool get _tapToLoadImages =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Uri workspaceFileUri(
   ConversationController controller,
@@ -199,12 +203,12 @@ class MediaPreview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (media['contentType'] == 'image/svg+xml')
+            if (!_tapToLoadImages && media['contentType'] == 'image/svg+xml')
               const SizedBox(
                 height: 120,
                 child: Center(child: Icon(Icons.animation, size: 42)),
               )
-            else
+            else if (!_tapToLoadImages)
               Image.network(
                 uri.toString(),
                 headers: controller.api.headers,
@@ -271,6 +275,36 @@ class ConversationImage extends StatelessWidget {
     final uri = local
         ? workspaceFileUri(controller, Uri.decodeFull(source.toString()))
         : source;
+    if (_tapToLoadImages) {
+      return TextButton.icon(
+        icon: const Icon(Icons.image_outlined),
+        label: Text(name),
+        onPressed: () {
+          if (local) {
+            openConversationLink(
+              context,
+              controller,
+              source.toString(),
+              onError,
+            );
+          } else {
+            showDialog<void>(
+              context: context,
+              builder: (context) => Dialog(
+                child: InteractiveViewer(
+                  child: Image.network(
+                    uri.toString(),
+                    fit: BoxFit.contain,
+                    cacheWidth: 1600,
+                    errorBuilder: (_, _, _) => Text(name),
+                  ),
+                ),
+              ),
+            );
+          }
+        },
+      );
+    }
     final svg = source.path.toLowerCase().endsWith('.svg');
     return InkWell(
       onTap: () {
@@ -376,7 +410,9 @@ class AttachmentPreview extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: picture(),
+        child: _tapToLoadImages && !compact
+            ? Padding(padding: const EdgeInsets.all(8), child: Text('🖼 $name'))
+            : picture(),
       ),
     ),
   );
