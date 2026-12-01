@@ -5,6 +5,7 @@ import 'package:codex_link/data/api_client.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/ui/conversation_screen.dart';
 import 'package:codex_link/ui/home_screen.dart';
+import 'package:codex_link/ui/project_group_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,7 +64,13 @@ void main() {
       expect(find.byTooltip('Создать чат').hitTestable(), findsOneWidget);
       expect(t.takeException(), isNull);
     }
+    final firstRow = find.byKey(const ValueKey('thread-row-thread-0'));
+    final fullHeight = t.getSize(firstRow).height;
     await t.tap(find.text('Тестовый проект'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(t.getSize(firstRow).height, greaterThan(0));
+    expect(t.getSize(firstRow).height, lessThan(fullHeight));
     await t.pumpAndSettle();
     expect(find.text('Чат 0'), findsNothing);
     await t.tap(find.text('Тестовый проект'));
@@ -76,32 +83,46 @@ void main() {
     expect(find.text('Обновить список').hitTestable(), findsOneWidget);
     await t.tapAt(const Offset(5, 450));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('weekly-limit-footer')));
+    await t.tap(find.byKey(const ValueKey('weekly-limit-ring')));
     await t.pumpAndSettle();
     expect(find.text('Лимиты использования'), findsOneWidget);
     expect(find.text('Токены за сегодня'), findsNothing);
     expect(t.takeException(), isNull);
-    // Search remains usable when browser chrome and keyboard reduce the height.
+    expect(find.byType(TextField), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
-    await t.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(390, 690),
-            viewInsets: EdgeInsets.only(bottom: 280),
-          ),
-          child: HomeScreen(controller: c),
-        ),
-      ),
-    );
-    await t.enterText(find.byType(TextField), 'Чат');
+  });
+
+  testWidgets('project appearance edits update the header and the chat rail', (t) async {
+    final changes = <http.Request>[];
+    final project = <String, dynamic>{'id': 'native', 'name': 'Haven', 'roots': [{'path':'/haven'}]};
+    final c = ready(ApiClient(client: MockClient((r) async {
+      if (r.method == 'POST') {
+        changes.add(r);
+        project['appearance'] = {'color':'#123456'};
+        return http.Response('', 204);
+      }
+      return response([project]);
+    })));
+    addTearDown(c.dispose);
+    c.projects = [project];
+    c.threads = [{'id':'chat','projectId':'native','preview':'Первый чат'}];
+    await t.pumpWidget(MaterialApp(home: ListenableBuilder(
+      listenable:c, builder:(_, _) => HomeScreen(controller:c))));
+    expect(find.byType(TextField), findsNothing);
+    final ring = find.byKey(const ValueKey('weekly-limit-ring'));
+    expect(t.getCenter(ring).dx, greaterThan(t.getCenter(find.byTooltip('Действия с чатами')).dx));
+    await t.longPress(find.text('Haven'));
+    await t.pumpAndSettle();
+    expect(find.text('Оформление проекта'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '#123456');
     await t.pump();
-    expect(
-      t.getSize(find.byKey(const ValueKey('thread-list'))).height,
-      greaterThan(100),
-    );
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox.shrink());
+    await t.tap(find.text('Сохранить'));
+    await t.pumpAndSettle();
+    expect(changes.single.url.path,'/api/projects/native/appearance');
+    expect(changes.single.body,contains('#123456'));
+    final rails = t.widgetList<ProjectRail>(find.byType(ProjectRail)).toList();
+    expect(rails,hasLength(2));
+    expect(rails.every((rail)=>rail.color==const Color(0xff123456)),isTrue);
   });
 
   testWidgets('system_back_returns_to_list_and_preserves_draft', (t) async {

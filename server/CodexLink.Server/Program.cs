@@ -25,6 +25,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<CodexR
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddSingleton<ComposerCatalog>();
+builder.Services.AddSingleton<ProjectAppearance>();
 builder.Services.AddSingleton<ProjectCatalog>();
 builder.Services.AddSingleton<Operations>();
 builder.Services.AddSingleton<SessionService>();
@@ -52,6 +53,7 @@ app.Use(async (context, next) =>
                 context.Items["deviceId"] = device.Id;
             }
             if (context.Request.Method is "POST" or "PUT" && context.Request.Path != "/api/attachments" &&
+                context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName != "SetProjectAppearance" &&
                 !context.Request.HasJsonContentType()) throw new ApiException(415, "json_required", "Для запроса нужен application/json.");
         }
         await next(context);
@@ -115,6 +117,19 @@ app.MapPost("/api/runtime/start", async (CodexRpc rpc, CancellationToken ct) =>
     return JsonResult(Json.Object(("codex", rpc.State), ("codexTransport", rpc.Shared ? "shared" : "stdio")));
 });
 app.MapGet("/api/projects", async (ProjectCatalog projects, CancellationToken ct) => JsonResult(await projects.ListAsync(ct)));
+app.MapGet("/api/projects/{id}/icon", async (string id, ProjectCatalog projects, ProjectAppearance appearance, CancellationToken ct) =>
+{
+    var project = await projects.ReadAsync(id, ct);
+    var (_, _, icon) = await appearance.ResolveAsync(project, await appearance.SettingsAsync(ct), ct);
+    if (icon is null) throw new ApiException(404, "project_icon_missing", "Иконка проекта не найдена.");
+    return TypedResults.File(icon, "image/png");
+});
+app.MapPost("/api/projects/{id}/appearance", async (string id, ProjectCatalog projects, ProjectAppearance appearance, HttpContext context) =>
+{
+    var ct = context.RequestAborted;
+    await appearance.UpdateAsync(await projects.ReadAsync(id, ct), context.Request, ct);
+    return TypedResults.NoContent();
+}).WithName("SetProjectAppearance");
 app.MapPost("/api/projects", async (CreateProjectRequest request, ProjectCatalog projects) => JsonResult(await projects.CreateAsync(request), 201));
 app.MapGet("/api/directories", (string? path, bool? hidden, string? search, int? offset) => JsonResult(HostDirectories.List(path, hidden ?? false, search, offset ?? 0)));
 app.MapPost("/api/directories", (CreateDirectoryRequest request) => JsonResult(HostDirectories.Create(request), 201));

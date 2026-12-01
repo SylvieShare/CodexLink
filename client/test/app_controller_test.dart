@@ -48,12 +48,12 @@ void main() {
   });
 
   test(
-    'late search response cannot replace a newer search',
+    'late list response cannot replace the archive',
     () async {
       final first = Completer<http.Response>();
       final api = ApiClient(
         client: MockClient((r) async {
-          if (r.url.queryParameters['search'] == 'first') {
+          if (r.url.queryParameters['archived'] == 'false') {
             return first.future;
           }
           return http.Response(
@@ -67,11 +67,11 @@ void main() {
         }),
       );
       final app = AppController(api: api)..authenticated = true;
-      final pending = app.searchThreads('first');
-      await app.searchThreads('second');
+      final pending = app.showArchivedThreads(false);
+      await app.showArchivedThreads(true);
       first.complete(http.Response('{"data":[{"id":"first-thread"}]}', 200));
       await pending;
-      expect(app.threadSearch, 'second');
+      expect(app.archivedThreads, isTrue);
       expect(app.threads.single['id'], 'second-thread');
       app.dispose();
     },
@@ -106,8 +106,7 @@ void main() {
       await c.loadThreads(more: true);
       expect(queries.last['cursor'], 'next');
       expect(c.threads.map((t) => t['id']), ['first', 'second']);
-      await c.searchThreads('keyword');
-      expect(queries.last['search'], 'keyword');
+      expect(queries.last.containsKey('search'), isFalse);
       await c.showArchivedThreads(true);
       expect(queries.last['archived'], 'true');
       c.dispose();

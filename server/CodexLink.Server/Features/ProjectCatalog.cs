@@ -4,17 +4,23 @@ using CodexLink.Server.Codex;
 namespace CodexLink.Server.Features;
 
 // Project identities and membership belong to Codex, never to gateway config.
-public sealed class ProjectCatalog(CodexRpc rpc)
+public sealed class ProjectCatalog(CodexRpc rpc, ProjectAppearance appearance)
 {
     public async Task<JsonArray> ListAsync(CancellationToken ct)
     {
         var projects = new JsonArray();
+        var settings = await appearance.SettingsAsync(ct);
         string? cursor = null;
         do
         {
             var page = await rpc.CallAsync("project/list", Json.Object(("cursor", cursor), ("limit", 100)), ct);
             if (page?["data"] is JsonArray data)
-                foreach (var project in data) projects.Add(project.Copy());
+                foreach (var project in data.OfType<JsonObject>())
+                {
+                    var item = project.DeepClone();
+                    await appearance.DescribeAsync(item, settings, ct);
+                    projects.Add(item);
+                }
             cursor = page.String("nextCursor");
         } while (cursor is not null);
         return projects;

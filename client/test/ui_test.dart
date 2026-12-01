@@ -28,6 +28,43 @@ void main() {
         ..projects = [
           {'id': 'p', 'name': 'Мой проект'},
         ];
+  testWidgets('adjacent searches and commands expand independently of messages and turns', (t) async {
+    t.view.physicalSize = const Size(800, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final c = controller();
+    addTearDown(c.dispose);
+    final chat = c.conversation..threadId = 'actions-test';
+    chat.items.addAll([
+      ConversationItem('a', 'turn1', {'type':'webSearch','query':'Первая проверка'}),
+      ConversationItem('empty', 'turn1', {'type':'reasoning','summary':[]}),
+      ConversationItem('b', 'turn1', {'type':'commandExecution','command':'git status','aggregatedOutput':'Проверенный вывод'}),
+      ConversationItem('mcp', 'turn1', {'type':'mcpToolCall','tool':'fixture-search','arguments':{'scope':'local'},'result':{'content':[{'type':'text','text':'Готово'}]}}),
+      ConversationItem('dynamic', 'turn1', {'type':'dynamicToolCall','tool':'fixture-dynamic','contentItems':[{'type':'inputText','text':'Результат инструмента'}]}),
+      ConversationItem('reply', 'turn1', {'type':'agentMessage','text':'Промежуточный ответ'}),
+      ConversationItem('c', 'turn1', {'type':'commandExecution','command':'first-alone'}),
+      ConversationItem('d', 'turn2', {'type':'commandExecution','command':'second-alone'}),
+    ]);
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:ConversationScreen(appController:c, onCreate:() async {}))));
+    await t.pumpAndSettle();
+    expect(find.text('Действия · 4'), findsOneWidget);
+    expect(find.text('git status'), findsNothing);
+    expect(find.text('first-alone'), findsOneWidget);
+    expect(find.text('second-alone'), findsOneWidget);
+    await t.tap(find.text('Действия · 4'));
+    await t.pumpAndSettle();
+    expect(find.text('Первая проверка'), findsOneWidget);
+    expect(find.text('fixture-search'), findsOneWidget);
+    expect(find.text('fixture-dynamic'), findsOneWidget);
+    await t.tap(find.text('git status'));
+    await t.pumpAndSettle();
+    expect(find.text('Проверенный вывод'), findsOneWidget);
+    await t.tap(find.text('Действия · 4'));
+    await t.pumpAndSettle();
+    expect(find.text('Проверенный вывод'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
   testWidgets('external image waits for a tap on desktop', (t) async {
     final c = controller();
     addTearDown(c.dispose);
@@ -333,7 +370,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Помощник · Ход работы'), findsOneWidget);
+    expect(find.text('Помощник · Ход работы'), findsNothing);
+    expect(find.text('Помощник'), findsNothing);
     expect(find.text('Проверяю промежуточный ответ.'), findsOneWidget);
   });
   testWidgets('command palette stays usable on phone with goal and keyboard', (

@@ -16,7 +16,7 @@ http.Response response(Object data, {int status = 200}) => http.Response(
 );
 
 app.AppController ready(Future<http.Response> Function(http.Request) handler) =>
-    app.AppController(api: ApiClient(client: MockClient(handler)))
+    app.AppController(api: ApiClient(client: MockClient((request) async => request.url.path == '/api/projects' ? response([]) : handler(request))))
       ..initialized = true
       ..authenticated = true
       ..connection = app.ConnectionState.connected;
@@ -102,7 +102,6 @@ void main() {
     c.projects = [
       {'id': 'project', 'name': 'Фильтр проектов'},
     ];
-    c.threadSearch = 'Совпадение';
     c.archivedThreads = true;
     c.threadCursor = 'old-cursor';
     c.threads = List.generate(30, (i) => {'id': 'old-$i', 'preview': 'Предыдущий список $i'});
@@ -115,7 +114,6 @@ void main() {
     await pull(t);
     expect(calls, hasLength(2));
     expect(calls.last.url.queryParameters, {
-      'search': 'Совпадение',
       'archived': 'true',
     });
     expect(find.text('Предыдущий список 0'), findsOneWidget);
@@ -147,7 +145,6 @@ void main() {
     expect(c.threads, hasLength(30));
     expect(c.threads.any((thread) => thread['id'] == 'stale'), isFalse);
     expect(c.threadCursor, 'fresh-cursor');
-    expect(c.threadSearch, 'Совпадение');
     expect(c.archivedThreads, isTrue);
     expect(c.conversation.threadId, 'old-0');
     expect(c.conversation.draft, 'Сохранённый черновик');

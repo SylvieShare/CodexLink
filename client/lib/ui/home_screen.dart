@@ -7,6 +7,8 @@ import '../data/api_client.dart';
 import '../data/app_controller.dart' as app;
 import '../data/models.dart';
 import 'conversation_screen.dart';
+import 'project_group_header.dart';
+import 'project_appearance_dialog.dart';
 import 'usage_panels.dart';
 import 'workspace_picker.dart';
 import 'task_notifications.dart';
@@ -20,12 +22,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _showConversation = false;
   MaterialPageRoute<void>? _conversationRoute;
-  final _search = TextEditingController();
+  final _transitions = <String, AnimationController>{};
+  static const _foldDuration = Duration(milliseconds: 220);
   final _threadScroll = ScrollController();
-  Timer? _searchDebounce;
   bool _updatesOpen = false;
   app.AppController get controller => widget.controller;
   @override
@@ -78,6 +80,28 @@ class _HomeScreenState extends State<HomeScreen> {
     // A system notification can be clicked while the page is already focused.
     // Post-frame callbacks alone do not request a new frame in an idle UI.
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _toggleGroup(String key) async {
+    final opening = controller.collapsedGroups.contains(key);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      await _perform(() => controller.toggleGroup(key));
+      return;
+    }
+    final animation = _transitions.putIfAbsent(key, () => AnimationController(
+      vsync: this, duration: _foldDuration, value: opening ? 0 : 1,
+    ));
+    final motion = opening ? animation.forward() : animation.reverse();
+    setState(() {});
+    unawaited(_perform(() => controller.toggleGroup(key)));
+    try {
+      await motion.orCancel;
+    } on TickerCanceled {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _transitions.remove(key));
+    animation.dispose();
   }
 
   void _loadMoreThreads() {
@@ -261,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _sidebar(BuildContext context, {required bool compact}) {
-    final entries = controller.projectGroups.entries(controller.threads, controller.hiddenGroups);
+    final entries = controller.projectGroups.entries(controller.threads, controller.collapsedGroups.difference(_transitions.keys.toSet()));
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surfaceContainerLow,
@@ -307,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           : Icons.dark_mode_outlined,
                     ),
                   ),
+                  WeeklyUsage(controller: controller),
                 ],
               ),
             ),
@@ -342,28 +367,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 16),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              child: TextField(
-                controller: _search,
-                decoration: const InputDecoration(
-                  hintText: 'Поиск по названию',
-                  prefixIcon: Icon(Icons.search_rounded),
-                  isDense: true,
-                ),
-                onChanged: (value) {
-                  _searchDebounce?.cancel();
-                  _searchDebounce = Timer(
-                    const Duration(milliseconds: 350),
-                    () => controller.searchThreads(value),
-                  );
-                },
-                onSubmitted: (value) {
-                  _searchDebounce?.cancel();
-                  controller.searchThreads(value);
-                },
-              ),
-            ),
-            Padding(
               padding: const EdgeInsets.fromLTRB(22, 18, 10, 2),
               child: Row(
                 children: [
@@ -395,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   IconButton(
                     tooltip: 'Обновить список',
-                    onPressed: () => _perform(controller.loadThreads),
+                    onPressed: () => _perform(controller.refreshChatList),
                     icon: const Icon(Icons.refresh_rounded, size: 19),
                   ),
                 ],
@@ -406,7 +409,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: controller.loadThreads,
+              onRefresh: controller.refreshChatList,
               child: controller.threads.isEmpty
                   ? CustomScrollView(
                       key: const ValueKey('thread-list'),
@@ -470,24 +473,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                         final entry = entries[index];
                         final thread = entry.thread;
+                        final group = entry.group;
+                        final project = controller.projectGroups.projectFor(group);
+                        final rail = projectRailColor(project, colors);
                         if (thread == null) {
-                          final group = entry.group;
-                          final expanded = !controller.hiddenGroups.contains(group.key);
-                          return Semantics(
-                            expanded: expanded,
-                            child: InkWell(
-                              key: ValueKey('group-${group.key}'),
-                              onTap: () => _perform(() => controller.toggleGroup(group.key)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-                                child: Row(children: [
-                                  Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 20),
-                                  const SizedBox(width: 6),
-                                  Expanded(child: Text(group.name,
-                                    style: Theme.of(context).textTheme.titleSmall)),
-                                ]),
-                              ),
-                            ),
+                          return ProjectGroupHeader(
+                            key: ValueKey('group-${group.key}'), name: group.name,
+                            project: project, api: controller.api, color: rail,
+                            expanded: !controller.collapsedGroups.contains(group.key),
+                            onTap: () => _toggleGroup(group.key),
+                            onEdit: project == null ? null : () async {
+                              final changed = await editProjectAppearance(context, controller.api, project);
+                              if (changed == true && mounted) await _perform(controller.loadProjects);
+                            },
                           );
                         }
                         final selected =
@@ -496,8 +494,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         final active =
                             asMap(thread['status'])['type'] == 'active';
                         final id = thread['id'] as String;
-                        return Padding(
+                        final anim = _transitions[group.key];
+                        return SizeTransition(
                           key: ValueKey('thread-row-$id'),
+                          sizeFactor: anim?.drive(CurveTween(curve: Curves.easeInOutCubic))
+                              ?? kAlwaysCompleteAnimation,
+                          alignment: Alignment.topCenter,
+                          child: IgnorePointer(ignoring: controller.collapsedGroups.contains(group.key),
+                            child: ProjectRail(color: rail, child: Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: ThreadListTile(
                             id: id,
@@ -533,13 +537,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   )
                                 : null,
                           ),
-                        );
+                        ))));
                       },
                     ),
             ),
           ),
-          const Divider(height: 1),
-          WeeklyUsage(controller: controller),
+          if (!compact) const Divider(height: 1),
           if (!compact) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 12, 10),
@@ -618,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       );
                     case 'refresh':
-                      _perform(controller.loadThreads);
+                      _perform(controller.refreshChatList);
                     case 'theme':
                       controller.toggleTheme();
                     case 'notifications':
@@ -662,24 +665,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
+              WeeklyUsage(controller: controller),
             ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: TextField(
-            controller: _search,
-            decoration: const InputDecoration(hintText: 'Поиск по названию',
-              prefixIcon: Icon(Icons.search_rounded), isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12)),
-            onChanged: (value) {
-              _searchDebounce?.cancel();
-              _searchDebounce = Timer(const Duration(milliseconds: 350), () => controller.searchThreads(value));
-            },
-            onSubmitted: (value) {
-              _searchDebounce?.cancel();
-              controller.searchThreads(value);
-            },
           ),
         ),
       ],
@@ -696,8 +683,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     controller.updates.notice.removeListener(_showUpdateNotice);
-    _searchDebounce?.cancel();
-    _search.dispose();
+    for (final anim in _transitions.values) { anim.dispose(); }
     _threadScroll.dispose();
     controller.error.removeListener(_showError);
     controller.notifications.openedThread.removeListener(_openNotification);

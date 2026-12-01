@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -66,6 +67,15 @@ class ApiClient {
       await _client.send(request).timeout(const Duration(seconds: 75)),
     );
     return decode(response);
+  }
+
+  Future<void> saveAppearance(String projectId, {String? color, Uint8List? image, bool resetIcon = false}) async {
+    final request = http.MultipartRequest('POST', uri('/api/projects/${Uri.encodeComponent(projectId)}/appearance'));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    if (color != null) request.fields['color'] = color;
+    if (resetIcon) request.fields['resetIcon'] = 'true';
+    if (image != null) request.files.add(http.MultipartFile.fromBytes('icon', image, filename: 'icon.png'));
+    decode(await http.Response.fromStream(await _client.send(request).timeout(const Duration(seconds: 30))));
   }
 
   static dynamic decode(http.Response response) {

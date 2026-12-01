@@ -45,9 +45,8 @@ String _reset(JsonMap window) {
 }
 
 class WeeklyUsage extends StatelessWidget {
-  const WeeklyUsage({super.key, required this.controller, this.ring = false});
+  const WeeklyUsage({super.key, required this.controller});
   final AppController controller;
-  final bool ring;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -59,87 +58,36 @@ class WeeklyUsage extends StatelessWidget {
       final colors = Theme.of(context).colorScheme;
       void open() => showLimits(context, controller);
       final summary = 'Недельный расход: $label. ${_reset(window)}';
-      if (ring) {
-        return IconButton(
-          key: const ValueKey('weekly-limit-ring'),
-          tooltip: '$summary. Показать лимиты',
-          onPressed: open,
-          icon: ExcludeSemantics(
-            child: SizedBox.square(
-              dimension: 36,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: CircularProgressIndicator(
-                      value: (used ?? 0) / 100,
-                      strokeWidth: 3,
-                      backgroundColor: colors.surfaceContainerHighest,
-                      strokeCap: StrokeCap.round,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
-      return Semantics(
-        label: summary,
-        button: true,
-        excludeSemantics: true,
-        onTap: open,
-        child: InkWell(
-          key: const ValueKey('weekly-limit-footer'),
-          onTap: open,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+      return IconButton(
+        key: const ValueKey('weekly-limit-ring'),
+        tooltip: '$summary. Показать лимиты',
+        onPressed: open,
+        icon: ExcludeSemantics(
+          child: SizedBox.square(
+            dimension: 36,
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Неделя · $label',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          _reset(window),
-                          maxLines: 1,
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ),
-                    ),
-                  ],
+                Positioned.fill(
+                  child: CircularProgressIndicator(
+                    value: (used ?? 0) / 100,
+                    strokeWidth: 3,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    strokeCap: StrokeCap.round,
+                  ),
                 ),
-                const SizedBox(height: 5),
-                LinearProgressIndicator(
-                  value: (used ?? 0) / 100,
-                  minHeight: 4,
-                  backgroundColor: colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(4),
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

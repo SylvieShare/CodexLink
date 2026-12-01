@@ -40,6 +40,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _scroll = ScrollController();
   bool _goalBusy = false;
   final Key _historyCenter = UniqueKey();
+  final _expandedActionIds = <String>{};
   String? _historyBoundaryId;
   bool _follow = true;
   String? _lastThread;
@@ -64,6 +65,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _changed() {
     if (_lastThread != controller.threadId) {
       _lastThread = controller.threadId;
+      _expandedActionIds.clear();
       _follow = true;
       _historyBoundaryId = null;
     }
@@ -207,7 +209,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     onPressed: () => _showFiles(context),
                     icon: const Icon(Icons.folder_open_outlined, size: 21),
                   ),
-                  WeeklyUsage(controller: widget.appController, ring: true),
+                  WeeklyUsage(controller: widget.appController),
                 ],
               ),
             ),
@@ -461,11 +463,107 @@ class _ConversationScreenState extends State<ConversationScreen> {
     },
   );
 
+  bool _isAction(ConversationItem item) =>
+      item.type.endsWith('ToolCall') ||
+      const {
+        'toolCall',
+        'commandExecution',
+        'webSearch',
+        'fileChange',
+        'imageView',
+        'imageGeneration',
+        'contextCompaction',
+      }.contains(item.type);
+
   Widget _messageList() {
-    final boundary = controller.items.indexWhere(
-      (item) => item.id == _historyBoundaryId,
-    );
-    final split = boundary < 0 ? 0 : boundary;
+    final items = <ConversationItem>[];
+    var boundary = 0;
+    for (final item in controller.items) {
+      if (item.id == _historyBoundaryId) boundary = items.length;
+      // Finished reasoning without a visible summary is not a break between actions.
+      if (item.type == 'reasoning' &&
+          !item.streaming &&
+          (item.data['summary'] as List? ?? []).whereType<String>().every(
+            (text) => text.trim().isEmpty,
+          )) {
+        continue;
+      }
+      items.add(item);
+    }
+    final rows = <({int start, int end, bool header})>[];
+    var split = 0;
+    for (var start = 0; start < items.length;) {
+      var end = start + 1;
+      if (_isAction(items[start])) {
+        while (end < items.length &&
+            items[end].turnId == items[start].turnId &&
+            _isAction(items[end])) {
+          end++;
+        }
+      }
+      if (end - start == 1) {
+        rows.add((start: start, end: end, header: false));
+      } else {
+        rows.add((start: start, end: end, header: true));
+        if (items
+            .getRange(start, end)
+            .any((item) => _expandedActionIds.contains(item.id))) {
+          for (var i = start; i < end; i++) {
+            rows.add((start: i, end: i + 1, header: false));
+          }
+        }
+      }
+      if (end <= boundary) split = rows.length;
+      start = end;
+    }
+    Widget rowAt(int index) {
+      final row = rows[index];
+      if (!row.header) return _message(items[row.start]);
+      final actions = items.getRange(row.start, row.end);
+      final expanded = actions.any(
+        (item) => _expandedActionIds.contains(item.id),
+      );
+      final anchor = boundary >= row.start && boundary < row.end
+          ? boundary
+          : row.start;
+      return Center(
+        key: ValueKey('actions-${items[anchor].id}'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+            child: Semantics(
+              expanded: expanded,
+              button: true,
+              child: ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                leading: const Icon(Icons.terminal_rounded, size: 19),
+                title: Text('Действия · ${row.end - row.start}'),
+                trailing: AnimatedRotation(
+                  turns: expanded ? .25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: const Icon(Icons.chevron_right),
+                ),
+                onTap: () => setState(() {
+                  if (expanded) {
+                    _expandedActionIds.removeAll(
+                      actions.map((item) => item.id),
+                    );
+                  } else {
+                    _expandedActionIds.add(items[row.start].id);
+                  }
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     // Slivers before this stable center grow upwards. Prepending history never
     // changes the scroll coordinate of the message the user is reading.
     return NotificationListener<OverscrollNotification>(
@@ -488,7 +586,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
                             ? null
                             : controller.loadOlder,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Не удалось загрузить историю. Повторить'),
+                        label: const Text(
+                          'Не удалось загрузить историю. Повторить',
+                        ),
                       )
                     : controller.loadingOlder
                     ? const SizedBox(
@@ -502,14 +602,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
           SliverList.builder(
             itemCount: split,
-            itemBuilder: (context, index) =>
-                _message(controller.items[split - 1 - index]),
+            itemBuilder: (context, index) => rowAt(split - 1 - index),
           ),
           SliverList.builder(
             key: _historyCenter,
-            itemCount: controller.items.length - split,
-            itemBuilder: (context, index) =>
-                _message(controller.items[split + index]),
+            itemCount: rows.length - split,
+            itemBuilder: (context, index) => rowAt(split + index),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 20)),
         ],
@@ -1404,87 +1502,72 @@ class MessageTile extends StatelessWidget {
             asMaps(item.data['questions']).isNotEmpty) {
           return const SizedBox.shrink();
         }
-        return Column(
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 15,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  item.data['phase'] == 'commentary' ? 'Помощник · Ход работы' : 'Помощник',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: colors.primary,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Копировать ответ',
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: item.text)),
-                  icon: const Icon(Icons.copy_rounded, size: 14),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (item.streaming)
-              SelectableText(
-                item.text.isEmpty ? 'Обработка…' : item.text,
-                style: const TextStyle(fontSize: 16, height: 1.65),
-              )
-            else
-              MarkdownBody(
-                data: item.text,
-                selectable: true,
-                imageBuilder: (uri, title, alt) => ConversationImage(
-                  controller: controller,
-                  source: uri,
-                  name: alt ?? title ?? 'Изображение',
-                  onError: onError,
-                ),
-                styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
-                    .copyWith(
-                      p: TextStyle(
-                        fontSize: 16,
-                        height: 1.65,
-                        color: colors.onSurface,
+            Expanded(
+              child: item.streaming
+                  ? SelectableText(
+                      item.text.isEmpty ? 'Обработка…' : item.text,
+                      style: const TextStyle(fontSize: 16, height: 1.65),
+                    )
+                  : MarkdownBody(
+                      data: item.text,
+                      selectable: true,
+                      imageBuilder: (uri, title, alt) => ConversationImage(
+                        controller: controller,
+                        source: uri,
+                        name: alt ?? title ?? 'Изображение',
+                        onError: onError,
                       ),
-                      code: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        backgroundColor: colors.surfaceContainerHigh,
-                      ),
-                      codeblockDecoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      styleSheet:
+                          MarkdownStyleSheet.fromTheme(Theme.of(context))
+                              .copyWith(
+                                p: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.65,
+                                  color: colors.onSurface,
+                                ),
+                                code: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 13,
+                                  backgroundColor: colors.surfaceContainerHigh,
+                                ),
+                                codeblockDecoration: BoxDecoration(
+                                  color: colors.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                      onTapLink: (_, href, _) async {
+                        final uri = Uri.tryParse(href ?? '');
+                        if (uri != null &&
+                            ['https', 'http'].contains(uri.scheme)) {
+                          if (!await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          )) {
+                            onError(
+                              const ApiError('Не удалось открыть ссылку.'),
+                            );
+                          }
+                        } else if (href != null && context.mounted) {
+                          await openConversationLink(
+                            context,
+                            controller,
+                            href,
+                            onError,
+                          );
+                        }
+                      },
                     ),
-                onTapLink: (_, href, _) async {
-                  final uri = Uri.tryParse(href ?? '');
-                  if (uri != null && ['https', 'http'].contains(uri.scheme)) {
-                    if (!await launchUrl(
-                      uri,
-                      mode: LaunchMode.externalApplication,
-                    )) {
-                      onError(const ApiError('Не удалось открыть ссылку.'));
-                    }
-                  } else if (href != null && context.mounted) {
-                    await openConversationLink(
-                      context,
-                      controller,
-                      href,
-                      onError,
-                    );
-                  }
-                },
-              ),
+            ),
+            IconButton(
+              tooltip: 'Копировать ответ',
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: item.text)),
+              icon: const Icon(Icons.copy_rounded, size: 14),
+              visualDensity: VisualDensity.compact,
+            ),
           ],
         );
       }
@@ -1563,18 +1646,24 @@ class MessageTile extends StatelessWidget {
         'dynamicToolCall' => 'Вызов инструмента',
         'collabAgentToolCall' => 'Работа с помощником',
         'hookPrompt' => 'Запрос обработчика',
-        _ => 'Событие чата',
+        _ =>
+          item.type.endsWith('ToolCall') || item.type == 'toolCall'
+              ? 'Вызов инструмента'
+              : 'Событие чата',
       };
       final detail =
           item.data['command'] ??
           item.data['text'] ??
           item.data['tool'] ??
           item.data['query'] ??
+          asMap(item.data['action'])['query'] ??
+          asMap(item.data['action'])['url'] ??
           '';
       final rawOutput =
           item.data['aggregatedOutput'] ??
           item.data['changes'] ??
           item.data['result'] ??
+          item.data['action'] ??
           item.data['text'] ??
           '';
       final mediaParts = item.type == 'mcpToolCall'
@@ -1582,12 +1671,31 @@ class MessageTile extends StatelessWidget {
                 .where((p) => asMap(p['media']).isNotEmpty)
                 .toList()
           : <JsonMap>[];
-      final output = item.type == 'mcpToolCall'
+      final textResult = item.type == 'mcpToolCall'
           ? asMaps(asMap(item.data['result'])['content'])
                 .where((p) => p['type'] == 'text')
                 .map((p) => p['text'] ?? '')
                 .join('\n')
           : rawOutput;
+      final results = <Object?>[
+        if (item.data['arguments'] != null) item.data['arguments'],
+        if (item.data['prompt'] != null) item.data['prompt'],
+        if (textResult != '') textResult,
+        if (item.type == 'mcpToolCall' &&
+            asMap(item.data['result'])['structuredContent'] != null)
+          asMap(item.data['result'])['structuredContent'],
+        for (final part in asMaps(item.data['contentItems']))
+          if (part['text'] is String) part['text'],
+        if (item.data['agentsStates'] != null) item.data['agentsStates'],
+        if (item.data['error'] != null) item.data['error'],
+      ];
+      final output = results
+          .map(
+            (value) => value is String
+                ? value
+                : const JsonEncoder.withIndent('  ').convert(value),
+          )
+          .join('\n\n');
       return Container(
         decoration: BoxDecoration(
           border: Border.all(
@@ -1641,9 +1749,7 @@ class MessageTile extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                 child: SelectableText(
-                  output is String
-                      ? output
-                      : const JsonEncoder.withIndent('  ').convert(output),
+                  output,
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 12,

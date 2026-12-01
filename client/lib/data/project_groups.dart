@@ -41,7 +41,13 @@ class ProjectGroups {
           ? 'id:$id'
           : jsonEncode([name.trim().toLowerCase(), sorted]);
       final canonical = _byKey[key] ?? project;
-      final group = (key: key, name: canonical['name'] as String? ?? name);
+      final group = (
+        key: key,
+        name:
+            asMap(canonical['appearance'])['displayName'] as String? ??
+            canonical['name'] as String? ??
+            name,
+      );
       _byId[id] = group;
       if (_byKey.containsKey(key)) continue;
       _byKey[key] = project;
@@ -58,6 +64,8 @@ class ProjectGroups {
   late final List<JsonMap> uniqueProjects = _byKey.values.toList(
     growable: false,
   );
+
+  JsonMap? projectFor(ChatGroup group) => _byKey[group.key];
 
   ChatGroup? _matchPath(String path) {
     int length = -1;

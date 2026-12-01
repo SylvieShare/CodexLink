@@ -56,19 +56,14 @@ class AppController extends ChangeNotifier {
   set projects(List<JsonMap> value) => projectGroups = ProjectGroups(value);
 
   Set<String> collapsedGroups = {};
-  final Set<String> _collapsedSearchGroups = {};
-  Set<String> get hiddenGroups => threadSearch.isEmpty ? collapsedGroups : _collapsedSearchGroups;
-
   Future<void> toggleGroup(String key) async {
-    final groups = hiddenGroups;
-    if (!groups.remove(key)) groups.add(key);
+    if (!collapsedGroups.remove(key)) collapsedGroups.add(key);
     notifyListeners();
-    if (threadSearch.isEmpty) {
-      final prefKey = 'collapsed_groups:${api.base.origin}';
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(prefKey, groups.toList());
-    }
+    final prefKey = 'collapsed_groups:${api.base.origin}';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(prefKey, collapsedGroups.toList());
   }
+
   int _projectsGeneration = 0;
   int _limitsRevision = 0;
   List<JsonMap> threads = [];
@@ -77,7 +72,6 @@ class AppController extends ChangeNotifier {
   JsonMap accountUsage = {};
   String? threadCursor;
   bool archivedThreads = false;
-  String threadSearch = '';
   bool loadingThreads = false;
   String? threadListError;
   int _threadListGeneration = 0;
@@ -146,7 +140,6 @@ class AppController extends ChangeNotifier {
     _threadActions.clear();
     archivedThreads = false;
     threadCursor = null;
-    threadSearch = '';
     _epoch = null;
     _sequence = 0;
     _buffer.clear();
@@ -181,7 +174,6 @@ class AppController extends ChangeNotifier {
     conversation.automaticInputSupported = status['automaticInput'] == true;
     final prefs = await SharedPreferences.getInstance();
     collapsedGroups = (prefs.getStringList('collapsed_groups:${api.base.origin}') ?? []).toSet();
-    _collapsedSearchGroups.clear();
     authenticated = true;
     unawaited(updates.check());
     await _configureNotifications();
@@ -250,7 +242,6 @@ class AppController extends ChangeNotifier {
           '/api/threads',
           query: {
             if (more && threadCursor != null) 'cursor': threadCursor!,
-            if (threadSearch.isNotEmpty) 'search': threadSearch,
             'archived': '$archivedThreads',
           },
         ),
@@ -468,11 +459,8 @@ class AppController extends ChangeNotifier {
           )['path']
           as String;
 
-  Future<void> searchThreads(String value) async {
-    _collapsedSearchGroups.clear();
-    threadSearch = value.trim();
-    threadCursor = null;
-    await loadThreads();
+  Future<void> refreshChatList() async {
+    await Future.wait([loadThreads(), loadProjects().catchError(reportError)]);
   }
 
   Future<void> showArchivedThreads(bool value) async {
@@ -512,7 +500,6 @@ class AppController extends ChangeNotifier {
         ),
       );
       archivedThreads = false;
-      threadSearch = '';
       await selectThread(asMap(response['thread'])['id'] as String);
       await loadThreads();
       final created = asMap(response['thread']);
