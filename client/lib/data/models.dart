@@ -123,21 +123,3 @@ String threadTitle(JsonMap thread) {
       ? 'Сообщение с вложением'
       : 'Новый чат';
 }
-
-String threadLocation(JsonMap thread) {
-  final path = (thread['cwd'] as String? ?? '').replaceAll('\\', '/');
-  final parts = path.split('/').where((p) => p.isNotEmpty);
-  return parts.isEmpty ? 'На компьютере' : parts.last;
-}
-
-String threadSourceLabel(JsonMap thread) {
-  final source = thread['source'];
-  if (source is Map) return 'Подзадача';
-  return switch (source) {
-    'cli' => 'Терминал',
-    'vscode' => 'Редактор',
-    'exec' => 'Команда',
-    'appServer' => 'Приложение',
-    _ => 'Помощник',
-  };
-}

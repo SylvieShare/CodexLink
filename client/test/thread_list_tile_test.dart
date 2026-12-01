@@ -14,7 +14,6 @@ void main() {
                 ThreadListTile(
                   id: 'active',
                   title: 'Редактирование',
-                  subtitle: 'Проект · Сегодня',
                   running: true,
                   selected: true,
 
@@ -26,7 +25,6 @@ void main() {
                 ThreadListTile(
                   id: 'idle',
                   title: 'История',
-                  subtitle: 'Проект · Вчера',
                   running: false,
                   selected: false,
 
@@ -49,8 +47,8 @@ void main() {
       );
       expect(active.color, isNot(idle.color));
       expect(active.color!.a, greaterThan(0));
-      expect(find.text('В работе · Проект · Сегодня'), findsOneWidget);
-      expect(find.textContaining('В работе'), findsOneWidget);
+      expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
+      expect(find.textContaining('Сегодня'), findsNothing);
       expect(active.shape, isA<RoundedRectangleBorder>());
       expect(
         (active.shape as RoundedRectangleBorder).side.style,
@@ -80,7 +78,6 @@ void main() {
                 return ThreadListTile(
                   id: 'one',
                   title: 'Название чата',
-                  subtitle: 'Проект · Сегодня',
                   running: running,
                   selected: false,
 
@@ -88,6 +85,7 @@ void main() {
                   archived: archived,
 
                   onOpen: () => calls.add('open'),
+                  onRename: (name) async => calls.add('rename:$name'),
                   onArchive: () => calls.add(archived ? 'restore' : 'archive'),
                   onClose: () => calls.add('close'),
                 );
@@ -132,12 +130,21 @@ void main() {
       await t.tap(find.text('Восстановить чат'));
       await t.pumpAndSettle();
       expect(calls, ['archive', 'close', 'restore']);
+      await t.longPress(tile);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Переименовать'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), '  Новое имя  ');
+      await t.pump();
+      await t.tap(find.text('Сохранить'));
+      await t.pumpAndSettle();
+      expect(calls.last,'rename:Новое имя');
       update(() => busy = true);
       await t.pump();
       await t.longPress(tile);
       await t.pump();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(calls, ['archive', 'close', 'restore']);
+      expect(calls, ['archive', 'close', 'restore', 'rename:Новое имя']);
       expect(t.takeException(), isNull);
     });
   }
@@ -158,7 +165,6 @@ void main() {
                   ThreadListTile(
                     id: '$i',
                     title: 'Чат $i',
-                    subtitle: 'Проект\nСегодня',
                     running: false,
                     selected: false,
 
@@ -173,10 +179,11 @@ void main() {
         ),
       ),
     );
-    final before = t.getTopLeft(find.text('Чат 1')).dy;
+    final scroll = t.state<ScrollableState>(find.byType(Scrollable));
+    final before = scroll.position.pixels;
     await t.drag(find.byType(ListView), const Offset(0, -150));
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.text('Чат 1')).dy, lessThan(before));
+    expect(scroll.position.pixels, greaterThan(before));
 
     expect(actions, 0);
     expect(t.takeException(), isNull);

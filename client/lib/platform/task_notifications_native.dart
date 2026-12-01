@@ -81,6 +81,21 @@ class NativeTaskNotifications extends TaskNotificationPlatform {
   }
 
   @override
+  Future<void> connectionChannelSettings() async {
+    if (_available) await _channel.invokeMethod<void>('connectionChannelSettings');
+  }
+
+  @override
+  Future<void> setVisibleThread(String? threadId) async {
+    if (!_available) return;
+    try {
+      await _channel.invokeMethod<void>('visibleThread', {'threadId': threadId});
+    } on MissingPluginException {
+      _hasPlugin = false;
+    }
+  }
+
+  @override
   Future<void> clear() async {
     if (_available) {
       try {

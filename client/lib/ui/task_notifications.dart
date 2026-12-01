@@ -129,7 +129,7 @@ Future<void> showTaskNotificationSettings(
                           ? 'Платформа не поддерживает фоновые уведомления.'
                           : !supported
                           ? 'Обновите шлюз на компьютере для уведомлений о задачах.'
-                          : 'Получайте уведомления о вопросах и результатах задач. Нажмите на вопрос, чтобы открыть чат. Система покажет уведомление о фоновом подключении.',
+                          : 'Получайте уведомления о вопросах и результатах задач. Нажмите на вопрос, чтобы открыть чат. Видимость служебного уведомления настраивается отдельно.',
                     ),
                     if (settings.available && supported) ...[
                       const SizedBox(height: 14),
@@ -182,6 +182,11 @@ Future<void> showTaskNotificationSettings(
                           child: const Text('Настройки уведомлений'),
                         ),
                       ],
+                      if (settings.hasConnectionChannel)
+                        TextButton(
+                          onPressed: controller.connectionChannelSettings,
+                          child: const Text('Показ служебного уведомления'),
+                        ),
                       if (settings.android) ...[
                         const Divider(height: 24),
                         Text(

@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../platform/transport.dart' as transport;
 import 'api_client.dart';
+import 'chat_display_preferences.dart';
+import 'chat_image_cache.dart';
 import 'models.dart';
 import 'questions.dart';
 
@@ -64,7 +66,10 @@ class ConversationController extends ChangeNotifier {
     this.api, {
     required this.onError,
     required this.onTurnFinished,
-  });
+    ChatImageCache? imageCache,
+  }) : images = imageCache ?? ChatImageCache(api);
+  final display = ChatDisplayPreferences();
+  final ChatImageCache images;
   final ApiClient api;
   final void Function(Object) onError;
   final void Function() onTurnFinished;
@@ -121,6 +126,43 @@ class ConversationController extends ChangeNotifier {
   bool canControl = true;
   bool archived = false;
   bool detached = false;
+  bool externalWriter = false;
+  bool _checkingControl = false;
+
+  Future<void> retryControl() async {
+    final id = threadId;
+    if (id == null || canControl || archived || detached || loading || _checkingControl) return;
+    _checkingControl = true;
+    final generation = _generation;
+    try {
+      if (!externalWriter) {
+        await reload();
+        return;
+      }
+      final state = asMap(await api.request('GET', '/api/threads/$id/control'));
+      if (_disposed || generation != _generation || threadId != id) return;
+      if (state['externalWriter'] != true) {
+        await reload();
+      } else if (state['updatedAt'] != null && state['updatedAt'] != thread['updatedAt']) {
+        final fresh = <JsonMap>[];
+        String? cursor;
+        final cursors = <String>{};
+        do {
+          final page = asMap(await api.request('GET', '/api/threads/$id/items', query: {'cursor': ?cursor}));
+          if (_disposed || generation != _generation || threadId != id) return;
+          final batch = asMaps(page['data']);
+          fresh.addAll(batch);
+          cursor = page['nextCursor'] as String?;
+          if (_byId.isEmpty || batch.any((row) => _byId.containsKey(asMap(row['item'])['id']))) break;
+        } while (cursor != null && cursors.add(cursor));
+        if (_byId.isEmpty) itemsCursor = cursor;
+        _mergeHistory(fresh, prepend: false);
+        thread = {...thread, 'updatedAt': state['updatedAt']};
+        notifyListeners();
+      }
+    } finally { _checkingControl = false; }
+  }
+
   String? controlReason;
   bool loading = false;
   bool sending = false;
@@ -324,6 +366,7 @@ class ConversationController extends ChangeNotifier {
     this.archived = archived;
     detached = false;
     canControl = !archived;
+    externalWriter = false;
     controlReason = null;
     draft = preferences.getString(_draftKey(id)) ?? '';
     final savedReferences = preferences.getString(
@@ -372,6 +415,7 @@ class ConversationController extends ChangeNotifier {
       if (generation != _generation || id != threadId) return;
       thread = asMap(snapshot['thread']);
       canControl = snapshot['canControl'] != false;
+      externalWriter = snapshot['externalWriter'] == true;
       controlReason = snapshot['controlReason'] as String?;
       archived = snapshot['archived'] == true;
       detached = snapshot['closed'] == true;
@@ -408,6 +452,7 @@ class ConversationController extends ChangeNotifier {
 
   void detach(String id, {bool archived = false}) {
     if (threadId != id) return;
+    externalWriter = false;
     _generation++;
     _queueRevision++;
     _queueTimer?.cancel();
@@ -563,6 +608,9 @@ class ConversationController extends ChangeNotifier {
     }
     if (parameters['threadId'] != threadId) return;
     switch (method) {
+      case 'thread/name/updated':
+        thread = {...thread, 'name': parameters['threadName'] ?? parameters['name']};
+        notifyListeners();
       case 'thread/queue/changed':
         _queueTimer?.cancel();
         _queueTimer = Timer(const Duration(milliseconds: 80), refreshQueue);
@@ -1537,6 +1585,7 @@ class ConversationController extends ChangeNotifier {
     canControl = true;
     archived = false;
     detached = false;
+    externalWriter = false;
     controlReason = null;
     loading = false;
     sending = false;
@@ -1562,6 +1611,8 @@ class ConversationController extends ChangeNotifier {
 
   @override
   void dispose() {
+    display.dispose();
+    images.dispose();
     _disposed = true;
     _queueTimer?.cancel();
     _draftTimer?.cancel();

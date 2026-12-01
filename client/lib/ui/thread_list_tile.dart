@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
-/// A thread's identity stays visible while its trailing actions are revealed.
 class ThreadListTile extends StatefulWidget {
   const ThreadListTile({
     super.key,
     required this.id,
     required this.title,
-    required this.subtitle,
+    this.onRename,
     required this.running,
     required this.selected,
 
     required this.onOpen,
     required this.onArchive,
     required this.onClose,
+    this.externalWriter = false,
     this.archived = false,
     this.busy = false,
     this.closing = false,
@@ -20,10 +20,11 @@ class ThreadListTile extends StatefulWidget {
 
   final String id;
   final String title;
-  final String subtitle;
+  final Future<void> Function(String)? onRename;
   final bool running;
   final bool selected;
 
+  final bool externalWriter;
   final bool archived;
   final bool busy;
   final bool closing;
@@ -62,9 +63,18 @@ class _ThreadListTileState extends State<ThreadListTile> {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Переименовать'),
+                enabled: !widget.busy && widget.onRename != null,
+                onTap: !widget.busy && widget.onRename != null
+                    ? () => Navigator.pop(dialogContext, 'rename')
+                    : null,
+              ),
               ListTile(
                 leading: Icon(
                   widget.archived
@@ -104,7 +114,14 @@ class _ThreadListTileState extends State<ThreadListTile> {
     );
     _dialogOpen = false;
     if (!mounted || widget.busy) return;
-    if ((action == 'archive' && !widget.archived) ||
+    if (action == 'rename' && widget.onRename != null) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) =>
+            _RenameDialog(title: widget.title, save: widget.onRename!),
+      );
+    } else if ((action == 'archive' && !widget.archived) ||
         (action == 'restore' && widget.archived)) {
       widget.onArchive?.call();
     } else if (action == 'close' && widget.running && !widget.closing) {
@@ -133,42 +150,61 @@ class _ThreadListTileState extends State<ThreadListTile> {
             : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        key: ValueKey('thread-open-${widget.id}'),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-        minLeadingWidth: 20,
-        horizontalTitleGap: 10,
-        leading: widget.busy
-            ? const SizedBox(
-                width: 19,
-                height: 19,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Icon(
-                widget.running
-                    ? Icons.motion_photos_on_rounded
-                    : Icons.chat_bubble_outline_rounded,
-                size: 19,
-                color: widget.running ? runningColor : colors.onSurfaceVariant,
-              ),
-        title: Text(
-          widget.title.replaceAll('\n', ' '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 14,
-            color: widget.running ? runningColor : colors.onSurface,
-            fontWeight: widget.running ? FontWeight.w600 : FontWeight.normal,
+      child: Semantics(
+        value: widget.closing
+            ? 'Закрывается'
+            : widget.running
+            ? 'В работе'
+            : null,
+        child: ListTile(
+          key: ValueKey('thread-open-${widget.id}'),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          minTileHeight: 48,
+          dense: true,
+          trailing: widget.busy || widget.externalWriter
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.busy)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 4),
+                        child: SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    if (widget.externalWriter)
+                      Semantics(
+                        label: 'Чатом управляет другой клиент',
+                        child: Tooltip(
+                          excludeFromSemantics: true,
+                          message: 'Чатом управляет другой клиент',
+                          child: CustomPaint(
+                            size: const Size.square(22),
+                            painter: _ClientLockPainter(
+                              theme.brightness == Brightness.dark
+                                  ? Colors.amber.shade300
+                                  : Colors.amber.shade900,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                )
+              : null,
+          title: Text(
+            widget.title.replaceAll('\n', ' '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              color: widget.running ? runningColor : colors.onSurface,
+              fontWeight: widget.running ? FontWeight.w600 : FontWeight.normal,
+            ),
           ),
+          onLongPress: widget.busy ? null : _showActions,
+          onTap: widget.busy ? null : widget.onOpen,
         ),
-        subtitle: Text(
-          '${widget.running ? 'В работе · ' : ''}${widget.closing ? 'Закрывается · ' : ''}${widget.subtitle}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11),
-        ),
-        onLongPress: widget.busy ? null : _showActions,
-        onTap: widget.busy ? null : widget.onOpen,
       ),
     );
   }
@@ -178,4 +214,133 @@ class _ThreadListTileState extends State<ThreadListTile> {
     _dialogRevision.dispose();
     super.dispose();
   }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.title, required this.save});
+  final String title;
+  final Future<void> Function(String) save;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final String _initial = widget.title
+      .replaceAll(RegExp(r'[\r\n]+'), ' ')
+      .trim();
+  late final _name = TextEditingController.fromValue(
+    TextEditingValue(
+      text: _initial,
+      selection: TextSelection(baseOffset: 0, extentOffset: _initial.length),
+    ),
+  );
+  bool _saving = false;
+  String? _error;
+  bool get _canSave =>
+      !_saving && _name.text.trim().isNotEmpty && _name.text.trim() != _initial;
+
+  Future<void> _submit() async {
+    if (!_canSave) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.save(_name.text.trim());
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: const Text('Переименовать чат'),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        enabled: !_saving,
+        decoration: InputDecoration(
+          labelText: 'Название чата',
+          errorText: _error,
+        ),
+        textInputAction: TextInputAction.done,
+        onChanged: (_) => setState(() => _error = null),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: _canSave ? _submit : null,
+          child: Text(_saving ? 'Сохранение…' : 'Сохранить'),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+}
+
+class _ClientLockPainter extends CustomPainter {
+  const _ClientLockPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(11, 15)
+        ..lineTo(3, 15)
+        ..quadraticBezierTo(2, 15, 2, 14)
+        ..lineTo(2, 5)
+        ..quadraticBezierTo(2, 4, 3, 4)
+        ..lineTo(17, 4)
+        ..quadraticBezierTo(18, 4, 18, 5)
+        ..lineTo(18, 7)
+        ..moveTo(8, 15)
+        ..lineTo(8, 18)
+        ..moveTo(5, 18)
+        ..lineTo(11, 18),
+      pen,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(15, 13)
+        ..lineTo(15, 11)
+        ..cubicTo(15, 8, 19, 8, 19, 11)
+        ..lineTo(19, 13),
+      pen,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(13.5, 13, 7, 6),
+        const Radius.circular(1.3),
+      ),
+      pen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ClientLockPainter oldDelegate) =>
+      color != oldDelegate.color;
 }

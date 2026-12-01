@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:codex_link/data/api_client.dart';
+import 'package:codex_link/data/chat_image_cache.dart';
+import 'package:codex_link/data/chat_display_preferences.dart';
 import 'package:codex_link/data/models.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/ui/conversation_screen.dart';
@@ -10,9 +13,21 @@ import 'package:codex_link/ui/file_preview.dart';
 import 'package:codex_link/ui/usage_panels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class RecordingImageCache extends ChatImageCache {
+  RecordingImageCache(super.api);
+  final requests = <(Uri, bool, bool)>[];
+  final Completer<ChatImageData> pending = Completer();
+  @override
+  Future<ChatImageData> load(String thread, Uri uri, {required bool local, required bool persist}) {
+    requests.add((uri,local,persist));
+    return pending.future;
+  }
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -65,69 +80,96 @@ void main() {
     expect(find.text('Проверенный вывод'), findsNothing);
     expect(t.takeException(), isNull);
   });
-  testWidgets('external image waits for a tap on desktop', (t) async {
+  testWidgets('a visible locked chat retries every two seconds and stops after release', (t) async {
+    var probes = 0;
+    var history = 0;
+    final api = ApiClient(client:MockClient((request) async {
+      final path=request.url.path;
+      dynamic data = {};
+      if(path.endsWith('/control')) { probes++; data={'externalWriter':probes==1, 'updatedAt':12}; }
+      else if(path.endsWith('/items')) {history++; data={'data':[]};}
+      else if(path.endsWith('/locked')) { data={'canControl':true, 'externalWriter':false,'thread':{'id':'locked','name':'Чат'}}; }
+      return http.Response(jsonEncode(data),200,headers:{'content-type':'application/json; charset=utf-8'});
+    }));
+    final c=app.AppController(api:api)..authenticated=true..connection=app.ConnectionState.connected;
+    addTearDown(c.dispose);
+    final chat=c.conversation..threadId='locked'..thread={'updatedAt':12}..canControl=false..externalWriter=true;
+    await t.pumpWidget(MaterialApp(home:Scaffold(body: ConversationScreen(appController:c, onCreate:() async {}))));
+    expect(find.text('Повторить синхронизацию'),findsNothing);
+    expect(find.byTooltip('Чатом управляет другой клиент'), findsOneWidget);
+    await t.pump(const Duration(milliseconds:1999));expect(probes,0);
+    await t.pump(const Duration(milliseconds:1));await t.pump();expect(probes,1);expect(history,0);
+    await t.pump(const Duration(seconds:2));await t.pump();await t.pump();expect(probes,2);
+    expect(chat.canControl,isTrue);expect(chat.externalWriter,isFalse);expect(history,1);
+    await t.pump(const Duration(seconds:4));expect(probes,2);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('streamed Markdown formats a partial answer before the final item', (t) async {
     final c = controller();
     addTearDown(c.dispose);
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: ConversationImage(
-        controller: c.conversation,
-        source: Uri.parse('https://example.invalid/map.png'),
-        name: 'Карта',
-        onError: (error) => fail('$error'),
-      )),
-    ));
-    expect(find.text('Карта'), findsOneWidget);
-    expect(find.byType(Image), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-  testWidgets('Android history fetches media only after opening it', (t) async {
-    final requests = <Uri>[];
-    final c = app.AppController(
-      api: ApiClient(
-        client: MockClient((request) async {
-          requests.add(request.url);
-          return http.Response(
-            'preview',
-            200,
-            headers: {'content-type': 'text/plain'},
-          );
-        }),
-      ),
-    );
+    final chat = c.conversation..threadId = 'markdown';
+    final message = ConversationItem('live','turn',{'type':'agentMessage','text':'## Заголовок'},streaming:true);
+    chat.items.add(message);
+    chat.items.add(ConversationItem('hidden','turn',{'type':'reasoning','summary':['Невидимое рассуждение']}));
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:ConversationScreen(appController:c, onCreate:() async {}))));
+    expect(t.widget<MarkdownBody>(find.byType(MarkdownBody)).data,'## Заголовок');
+    expect(find.text('Краткие рассуждения'),findsNothing);
+    expect(find.text('Невидимое рассуждение'),findsNothing);
+    message.append('text','\n\n- **выделено**\n\n```dart\nint x = 1;');
+    message.flush();
+    await t.pump();
+    await t.pump(const Duration(milliseconds:110));
+    expect(t.widget<MarkdownBody>(find.byType(MarkdownBody)).data,contains('**выделено**'));
+    expect(find.text('выделено',findRichText:true), findsOneWidget);
+    message.append('text','\n```');message.flush();await t.pump();
+    message.replace({'type':'agentMessage','text':'**Итог**'},isStreaming:false);
+    await t.pump();
+    expect(t.widget<MarkdownBody>(find.byType(MarkdownBody)).data,'**Итог**');
+    await t.pump(const Duration(milliseconds:250));
+    expect(find.text('Итог',findRichText:true),findsOneWidget);
+  });
+
+  testWidgets('previews load automatically; external requests can be disabled or opened manually', (t) async {
+    final api=ApiClient(); final cache=RecordingImageCache(api);
+    final c=app.AppController(api:api,imageCache:cache);
     addTearDown(c.dispose);
-    final conversation = c.conversation..threadId = 'media-thread';
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              MediaPreview(
-                controller: conversation,
-                media: const {'id': 'render', 'name': 'map.png'},
-                onError: (e) => fail('$e'),
-              ),
-              ConversationImage(
-                controller: conversation,
-                source: Uri.parse('https://example.com/image.jpg'),
-                name: 'image.jpg',
-                onError: (e) => fail('$e'),
-              ),
-              AttachmentPreview(
-                controller: conversation,
-                id: 'upload',
-                name: 'upload.png',
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    expect(find.byType(Image), findsNothing);
-    expect(requests, isEmpty);
-    await t.tap(find.byType(MediaPreview));
-    await t.pumpAndSettle();
-    expect(requests.map((uri) => uri.path), ['/api/media/render']);
-    expect(find.text('preview'), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    final chat=c.conversation..threadId='media';
+    await chat.display.setEnabled(ChatDisplayOption.externalImages,false);
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:Column(children:[
+      MediaPreview(controller:chat, media:const {'id':'map','name':'Карта'},onError:(_){ }),
+      ConversationImage(controller:chat,source:Uri.parse('https://example.invalid/map.png'),name:'Внешняя карта',onError:(_){}),
+      AttachmentPreview(controller:chat,id:'upload',name:'Вложение'),
+    ]))));
+    expect(cache.requests.map((v)=>v.$1.path), ['/api/media/map','/api/attachments/upload']);
+    expect(find.byKey(const ValueKey('image-loading')),findsNWidgets(2));
+    await t.tap(find.text('Показать: Внешняя карта'));await t.pump();
+    expect(cache.requests.last.$2,isFalse);
+    await chat.display.setEnabled(ChatDisplayOption.externalImages,true);await t.pump();
+    expect(cache.requests.last.$1.host,'example.invalid');
+    expect(cache.requests.last.$3,isTrue);
+  });
+
+  testWidgets('file changes and tool images stay outside the action group', (t) async {
+    final api=ApiClient();final c=app.AppController(api:api,imageCache:RecordingImageCache(api));
+    addTearDown(c.dispose);final chat=c.conversation..threadId='filters';
+    chat.items.addAll([
+      ConversationItem('cmd','t',{'type':'commandExecution','command':'git status'}),
+      ConversationItem('tool','t',{'type':'mcpToolCall','tool':'drawing','result':{'content':[{'type':'image','media':{'id':'picture','name':'Схема'}}]}}),
+      ConversationItem('changed','t',{'type':'fileChange','changes':[]}),
+    ]);
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:ConversationScreen(appController:c,onCreate:()async {}))));
+    expect(find.text('Действия · 2'),findsOneWidget);
+    expect(find.byType(MediaPreview),findsOneWidget);
+    expect(find.byKey(const ValueKey('changed')),findsOneWidget);
+    await chat.display.setEnabled(ChatDisplayOption.tools,false);await t.pump();
+    expect(find.byType(MediaPreview),findsOneWidget);
+    expect(find.text('Действия · 2'),findsNothing);
+    expect(find.text('git status'),findsOneWidget);
+    await chat.display.setEnabled(ChatDisplayOption.commands,false);
+    await chat.display.setEnabled(ChatDisplayOption.files,false);await t.pump();
+    expect(find.text('git status'),findsNothing);expect(find.byKey(const ValueKey('changed')),findsNothing);
+    expect(find.byType(MediaPreview),findsOneWidget);
+  });
   testWidgets(
     'missing five hour quota is hidden with weekly quota and unknown today',
     (t) async {

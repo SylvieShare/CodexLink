@@ -72,6 +72,28 @@ TaskNotice notice(int number, {String? thread}) => TaskNotice(
 );
 
 void main() {
+  test('suppress only success for the visible foreground conversation', () {
+    final c = TaskNotificationController(platform: FixtureNotifications());
+    addTearDown(c.dispose);
+    final owner = Object();
+    c.setVisibleThread(owner, 'same');
+    TaskNotice result(String id, String thread, {bool failed = false, String? question}) =>
+        TaskNotice(id:id, threadId:thread, failed:failed, questionId:question);
+    c.receive(result('1','same'));
+    expect(c.notices,isEmpty);
+    c.receive(result('2','other'));
+    c.receive(result('3','same',failed:true));
+    c.receive(result('4','same',question:'question'));
+    expect(c.notices.map((n)=>n.id),containsAll(['2','3','4']));
+    c.foreground(false);
+    c.receive(result('5','same'));
+    expect(c.notices.first.id,'5');
+    c.setVisibleThread(owner,null);
+    c.foreground(true);
+    c.receive(result('6','same'));
+    expect(c.notices.first.id,'6');
+  });
+
   testWidgets(
     'notification_dialog_refreshes_reconnected_service_and_offers_retry',
     (tester) async {

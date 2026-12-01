@@ -17,6 +17,8 @@ class MainActivity : FlutterActivity() {
     private lateinit var channel: MethodChannel
     private val store by lazy { NotificationStore(this) }
     private var permissionResult: MethodChannel.Result? = null
+    private val visibilityOwner = Any()
+    private var visibleThread: String? = null
     private var resumed = false
     private var pendingThread: String? = null
 
@@ -43,7 +45,7 @@ class MainActivity : FlutterActivity() {
                                 uri.userInfo == null && uri.query == null && uri.fragment == null &&
                                 (uri.path.isNullOrEmpty() || uri.path == "/") && token.isNotBlank())
                             val changed = store.save(origin, token)
-                            if (changed) { cancelPermission(); stopNotifications(); pendingThread = null }
+                            if (changed) { cancelPermission(); stopNotifications(); pendingThread = null; visibleThread = null; publishVisibility() }
                             store.preferences.edit().putBoolean("supported", call.argument<Boolean>("supported") == true).apply()
                             if (!store.preferences.getBoolean("supported", false)) {
                                 store.preferences.edit().putBoolean("enabled", false).apply()
@@ -70,12 +72,26 @@ class MainActivity : FlutterActivity() {
                             result.success(status())
                         }
                         "clear" -> {
+                            visibleThread = null; publishVisibility()
                             cancelPermission(); store.clear(); pendingThread = null; stopNotifications(); result.success(null)
                         }
                         "takePendingThread" -> { result.success(pendingThread); pendingThread = null }
                         "batterySettings" -> {
                             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                                 Uri.parse("package:$packageName")))
+                            result.success(null)
+                        }
+                        "visibleThread" -> {
+                            visibleThread = call.argument<String>("threadId")
+                            publishVisibility()
+                            result.success(null)
+                        }
+                        "connectionChannelSettings" -> {
+                            if (Build.VERSION.SDK_INT >= 26) {
+                                startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, TaskNotificationService.STATUS_CHANNEL))
+                            }
                             result.success(null)
                         }
                         "notificationSettings" -> {
@@ -117,13 +133,21 @@ class MainActivity : FlutterActivity() {
         val manager = getSystemService(NotificationManager::class.java)
         val channelAllowed = Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(TaskNotificationService.TASK_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
         return mapOf("platform" to "android", "permission" to if (enabledPermission() && channelAllowed) "granted" else "denied",
+            "hasConnectionChannel" to (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(TaskNotificationService.STATUS_CHANNEL) != null),
             "enabled" to store.preferences.getBoolean("enabled", false),
             "batteryExempt" to getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
             "connection" to TaskNotificationService.connection,
             "error" to store.preferences.getString("error", null))
     }
-    override fun onResume() { super.onResume(); resumed = true; startIfEnabled() }
-    override fun onPause() { resumed = false; super.onPause() }
+    private fun publishVisibility() {
+        TaskNotificationService.updateVisibleThread(visibilityOwner, if (resumed && hasWindowFocus()) visibleThread else null)
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        publishVisibility()
+    }
+    override fun onResume() { super.onResume(); resumed = true; publishVisibility(); startIfEnabled() }
+    override fun onPause() { resumed = false; publishVisibility(); super.onPause() }
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); acceptIntent(intent) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent) }
     private fun acceptIntent(intent: Intent?) {
@@ -145,6 +169,7 @@ class MainActivity : FlutterActivity() {
         permissionResult = null
     }
     override fun onDestroy() {
+        TaskNotificationService.updateVisibleThread(visibilityOwner, null)
         permissionResult?.error("cancelled", "Разрешение на уведомления не получено", null); permissionResult = null
         super.onDestroy()
     }

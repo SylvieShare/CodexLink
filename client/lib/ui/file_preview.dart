@@ -1,16 +1,16 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:convert';
 
 import '../data/api_client.dart';
+import 'chat_image.dart';
 import '../platform/svg_preview.dart';
 import '../platform/transport.dart' as transport;
 
 import '../data/conversation_controller.dart';
 
-bool get _tapToLoadImages =>
-    defaultTargetPlatform == TargetPlatform.android;
+bool _workspaceUri(Uri uri) => ['', 'file', 'sandbox'].contains(uri.scheme) ||
+    RegExp(r'^[a-zA-Z]:[/\\]').hasMatch(Uri.decodeFull(uri.toString()));
 
 Uri workspaceFileUri(
   ConversationController controller,
@@ -28,7 +28,7 @@ Future<void> openConversationLink(
   void Function(Object) onError,
 ) async {
   final uri = Uri.tryParse(href);
-  if (uri == null || !['', 'file', 'sandbox'].contains(uri.scheme)) return;
+  if (uri == null || !_workspaceUri(uri)) return;
   var path = Uri.decodeFull(href);
   // Source links may include line anchors; those aren't part of the filename.
   path = path
@@ -170,250 +170,40 @@ class _FileDialogState extends State<_FileDialog> {
 }
 
 class MediaPreview extends StatelessWidget {
-  const MediaPreview({
-    super.key,
-    required this.controller,
-    required this.media,
-    required this.onError,
-  });
+  const MediaPreview({super.key, required this.controller, required this.media, required this.onError});
   final ConversationController controller;
   final JsonMap media;
   final void Function(Object) onError;
   @override
   Widget build(BuildContext context) {
-    final uri = controller.api.uri('/api/media/${media['id']}');
-    final name = media['name'] as String? ?? 'Изображение';
-    return InkWell(
-      onTap: () => showFilePreview(
-        context,
-        controller,
-        uri,
-        name,
-        onError,
-        downloadUri: uri.replace(queryParameters: {'download': 'true'}),
-      ),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 480),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!_tapToLoadImages && media['contentType'] == 'image/svg+xml')
-              const SizedBox(
-                height: 120,
-                child: Center(child: Icon(Icons.animation, size: 42)),
-              )
-            else if (!_tapToLoadImages)
-              Image.network(
-                uri.toString(),
-                headers: controller.api.headers,
-                height: 260,
-                width: 480,
-                fit: BoxFit.contain,
-                cacheWidth: 960,
-                errorBuilder: (_, _, _) => const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('Предпросмотр недоступен. Нажмите для подробностей.'),
-                ),
-                loadingBuilder: (_, child, progress) => progress == null
-                    ? child
-                    : const SizedBox(
-                        height: 260,
-                        child: Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Icon(Icons.open_in_full, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      media['contentType'] == 'image/svg+xml'
-                          ? 'Открыть анимацию'
-                          : 'Открыть изображение',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                  const Icon(Icons.download_outlined, size: 16),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final external = media['externalUrl'] as String?;
+    return ChatImage(controller:controller, local:external==null, onError:onError,
+      uri:external==null ? controller.api.uri('/api/media/${media['id']}') : Uri.parse(external),
+      name:media['name'] as String? ?? 'Изображение');
   }
 }
 
 class ConversationImage extends StatelessWidget {
-  const ConversationImage({
-    super.key,
-    required this.controller,
-    required this.source,
-    required this.name,
-    required this.onError,
-  });
+  const ConversationImage({super.key, required this.controller, required this.source, required this.name, required this.onError});
   final ConversationController controller;
   final Uri source;
   final String name;
   final void Function(Object) onError;
   @override
   Widget build(BuildContext context) {
-    final local = ['', 'file', 'sandbox'].contains(source.scheme);
-    if (!local && !['https', 'http'].contains(source.scheme)) {
-      return const Text('Этот адрес изображения не поддерживается.');
-    }
-    final uri = local
-        ? workspaceFileUri(controller, Uri.decodeFull(source.toString()))
-        : source;
-    if (!local || _tapToLoadImages) {
-      return TextButton.icon(
-        icon: const Icon(Icons.image_outlined),
-        label: Text(name),
-        onPressed: () {
-          if (local) {
-            openConversationLink(
-              context,
-              controller,
-              source.toString(),
-              onError,
-            );
-          } else {
-            showDialog<void>(
-              context: context,
-              builder: (context) => Dialog(
-                child: InteractiveViewer(
-                  child: Image.network(
-                    uri.toString(),
-                    fit: BoxFit.contain,
-                    cacheWidth: 1600,
-                    errorBuilder: (_, _, _) => Text(name),
-                  ),
-                ),
-              ),
-            );
-          }
-        },
-      );
-    }
-    final svg = source.path.toLowerCase().endsWith('.svg');
-    return InkWell(
-      onTap: () {
-        if (local) {
-          openConversationLink(context, controller, source.toString(), onError);
-        }
-      },
-      child: svg
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.animation),
-                  SizedBox(width: 8),
-                  Text('Открыть анимацию'),
-                ],
-              ),
-            )
-          : Image.network(
-              uri.toString(),
-              headers: local ? controller.api.headers : null,
-              height: 260,
-              fit: BoxFit.contain,
-              cacheWidth: 960,
-              errorBuilder: (_, _, _) => Text('$name · не загружено. Нажмите для подробностей'),
-            ),
-    );
+    final local=_workspaceUri(source);
+    if (!local && !['https','http'].contains(source.scheme)) return const Text('Этот адрес изображения не поддерживается.');
+    return ChatImage(controller:controller, local:local, name:name, onError:onError,
+      uri:local ? workspaceFileUri(controller,Uri.decodeFull(source.toString())) : source);
   }
 }
 
 class AttachmentPreview extends StatelessWidget {
-  const AttachmentPreview({
-    super.key,
-    required this.controller,
-    required this.id,
-    required this.name,
-    this.compact = false,
-  });
+  const AttachmentPreview({super.key, required this.controller, required this.id, required this.name, this.compact=false});
   final ConversationController controller;
   final String id, name;
   final bool compact;
-
-  Widget picture({bool full = false}) => Image.network(
-    controller.api.uri('/api/attachments/$id', {'preview': 'true'}).toString(),
-    headers: controller.api.headers,
-    width: full
-        ? null
-        : compact
-        ? 38
-        : 180,
-    height: full
-        ? null
-        : compact
-        ? 38
-        : 120,
-    cacheWidth: full ? 1600 : 360,
-    fit: full ? BoxFit.contain : BoxFit.cover,
-    errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
-    loadingBuilder: (_, child, progress) => progress == null
-        ? child
-        : const SizedBox(
-            width: 38,
-            height: 38,
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
-  );
-
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Просмотр $name',
-    child: InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Закрыть просмотр',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                Flexible(child: InteractiveViewer(child: picture(full: true))),
-              ],
-            ),
-          ),
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: _tapToLoadImages && !compact
-            ? Padding(padding: const EdgeInsets.all(8), child: Text('🖼 $name'))
-            : picture(),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => ChatImage(controller:controller, name:name,
+    uri:controller.api.uri('/api/attachments/$id', {'preview':'true'}), compact:compact);
 }

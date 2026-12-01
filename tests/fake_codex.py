@@ -183,6 +183,10 @@ def call(method, p):
         return {"files":[{"path":"notes.txt", "root":p["roots"][0], "file_name":"notes.txt", "match_type":"file", "score":10}]}
     if method == "mcpServerStatus/list":
         return {"data":[{"name":"fixture-mcp", "authStatus":"unsupported", "runtimeStatus":"connected", "tools":{"read_note":{"name":"read_note", "description":"Reads a fixture note"}}, "resources":[{"name":"note", "uri":"fixture://note"}], "resourceTemplates":[]}], "nextCursor":None}
+    if method == 'thread/name/set':
+        threads[tid]['name'] = p['name']
+        event('thread/name/updated', threadId=tid, threadName=p['name'])
+        return {}
     if method == 'thread/archive':
         if Path(os.environ['CODEXLINK_DATA'], 'archive-error').exists(): raise ValueError('archive rejected')
         threads[tid]['archived'] = True
@@ -218,6 +222,8 @@ def call(method, p):
             settings[tid] = {'approvalPolicy':{'granular':{'sandbox_approval':True}}, 'approvalsReviewer':'user', 'sandboxPolicy':{'type':'workspaceWrite', 'writableRoots':['/custom'], 'networkAccess':True}, 'activePermissionProfile':{'id':'custom-profile', 'extends':':workspace'}}
         if tid == "preexisting" and tid not in threads:
             threads[tid] = {"id":tid, "cwd":str(Path(os.environ["CODEXLINK_DATA"]).parent), "preview":"Already running", "turns":[{"id":"existing-turn", "status":"inProgress", "items":[]}]}
+        if method == "thread/resume" and Path(os.environ["CODEXLINK_DATA"], "external-writer").exists():
+            raise ValueError("thread has an active writer")
         if method == "thread/resume":
             assert set(p) == {"threadId", "excludeTurns"}, "resume must preserve configuration"
             if threads[tid].get('archived'): raise ValueError('thread archived')

@@ -5,8 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/api_client.dart';
 import '../data/app_controller.dart' as app;
@@ -17,6 +15,7 @@ import 'question_prompt.dart';
 import 'queued_input_bar.dart';
 import 'composer_status_bar.dart';
 import 'file_preview.dart';
+import 'assistant_markdown.dart';
 import 'history_anchor.dart';
 import 'composer_commands.dart';
 import 'task_activity.dart';
@@ -38,7 +37,11 @@ class ConversationScreen extends StatefulWidget {
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
-class _ConversationScreenState extends State<ConversationScreen> {
+class _ConversationScreenState extends State<ConversationScreen> with WidgetsBindingObserver {
+  Timer? _controlRetry;
+  bool _checkingControl = false;
+  bool _routeVisible = false;
+  bool _resumed = true;
   final _scroll = ScrollController(keepScrollOffset: false);
   bool _goalBusy = false;
   final Key _historyCenter = UniqueKey();
@@ -53,11 +56,66 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     _lastThread = controller.threadId;
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    widget.appController.addListener(_syncVisibility);
     controller.addListener(_changed);
     _scroll.addListener(_onScroll);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeVisible = (ModalRoute.isCurrentOf(context) ?? true) && TickerMode.valuesOf(context).enabled;
+    _syncVisibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+    _syncVisibility();
+  }
+
+  String? get _visibleThread {
+    final opening = widget.appController.openingThread;
+    if (!_routeVisible || !_resumed || !widget.appController.authenticated ||
+        (opening != null && opening != controller.threadId)) {
+      return null;
+    }
+    return controller.threadId;
+  }
+
+  bool get _shouldRetry => _visibleThread != null && widget.appController.usable &&
+      !controller.canControl && !controller.detached && !controller.archived && !controller.loading;
+
+  void _syncVisibility() {
+    widget.appController.notifications.setVisibleThread(this, _visibleThread);
+    if (!_shouldRetry) {
+      _controlRetry?.cancel();
+      _controlRetry = null;
+    } else if (!_checkingControl && _controlRetry == null) {
+      _controlRetry = Timer(const Duration(seconds: 2), _retry);
+    }
+  }
+
+  Future<void> _retry() async {
+    _controlRetry = null;
+    if (!_shouldRetry) return;
+    _checkingControl = true;
+    try {
+      await controller.retryControl();
+    } catch (error) {
+      // A missed probe should not interrupt reading or produce repeated snackbars.
+      debugPrint('CodexLink: control check failed (${error.runtimeType})');
+    } finally {
+      _checkingControl = false;
+      if (mounted) _syncVisibility();
+    }
+  }
+
   void _changed() {
+    _syncVisibility();
     if (_lastThread == controller.threadId) return;
     _lastThread = controller.threadId;
     _expandedActionIds.clear();
@@ -115,7 +173,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
+    listenable: Listenable.merge([controller, controller.display]),
     builder: (context, _) {
       final colors = Theme.of(context).colorScheme;
       final opening = widget.appController.openingThread;
@@ -194,10 +252,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       children: [
                         Row(children: [
                           Tooltip(
-                            message: widget.appController.connectionLabel,
-                            child: Semantics(label: widget.appController.connectionLabel,
+                            message: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
+                            child: Semantics(label: controller.externalWriter ? 'Чатом управляет другой клиент' : widget.appController.connectionLabel,
                               child: Container(width: 8, height: 8, decoration: BoxDecoration(
-                                shape: BoxShape.circle, color: switch(widget.appController.connection) {
+                                shape: BoxShape.circle, color: controller.externalWriter ? Colors.amber : switch(widget.appController.connection) {
                                   app.ConnectionState.connected => const Color(0xff389b70),
                                   app.ConnectionState.connecting || app.ConnectionState.syncing => Colors.amber,
                                   _ => colors.error,
@@ -228,26 +286,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
               ),
             ),
             const Divider(height: 1),
-            if (!controller.canControl)
+            if (!controller.canControl && (controller.archived || controller.detached))
               MaterialBanner(
-                content: Text(controller.controlReason ?? 'Управление чатом временно недоступно.'),
+                content: Text(controller.controlReason ?? 'Чат доступен для чтения.'),
                 actions: [
                   TextButton(
-                    onPressed: () => _perform(
-                      controller.archived
-                          ? controller.unarchive
-                          : () =>
-                                controller.reload(reopen: controller.detached),
-                    ),
-                    child: Text(
-                      controller.archived
-                          ? 'Восстановить чат'
-                          : controller.detached
-                          ? 'Открыть чат снова'
-                          : 'Повторить синхронизацию',
-                    ),
+                    onPressed: () => _perform(controller.archived ? controller.unarchive : () => controller.reload(reopen: true)),
+                    child: Text(controller.archived ? 'Восстановить чат' : 'Открыть чат снова'),
                   ),
                 ],
+              )
+            else if (!controller.canControl)
+              Container(
+                width: double.infinity,
+                color: colors.surfaceContainerLow,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Text(controller.controlReason ?? 'Восстанавливаем управление чатом…',
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
             if (!widget.appController.usable)
               MaterialBanner(
@@ -474,41 +529,45 @@ class _ConversationScreenState extends State<ConversationScreen> {
     },
   );
 
+  List<JsonMap> _mediaFor(ConversationItem item) {
+    if (item.type != 'mcpToolCall' && item.type != 'dynamicToolCall') return const [];
+    final parts = item.type == 'mcpToolCall' ? asMap(item.data['result'])['content'] : item.data['contentItems'];
+    return [for (final part in asMaps(parts)) if (asMap(part['media']).isNotEmpty) asMap(part['media'])];
+  }
+
   bool _isAction(ConversationItem item) =>
       item.type.endsWith('ToolCall') ||
       const {
         'toolCall',
         'commandExecution',
         'webSearch',
-        'fileChange',
-        'imageView',
-        'imageGeneration',
         'contextCompaction',
       }.contains(item.type);
 
   Widget _messageList() {
     final items = <ConversationItem>[];
+    final standaloneMedia = <int>{};
     var boundary = -1;
     for (final item in controller.items) {
-      // Finished reasoning without a visible summary is not a break between actions.
-      if (item.type == 'reasoning' &&
-          !item.streaming &&
-          (item.data['summary'] as List? ?? []).whereType<String>().every(
-            (text) => text.trim().isEmpty,
-          )) {
-        continue;
+      if (controller.display.shows(item.type)) {
+        if (item.id == _readingPivotId) boundary = items.length;
+        items.add(item);
       }
-      if (item.id == _readingPivotId) boundary = items.length;
-      items.add(item);
+      if (_mediaFor(item).isNotEmpty) {
+        if ('media-${item.id}' == _readingPivotId) boundary = items.length;
+        standaloneMedia.add(items.length);
+        items.add(item);
+      }
     }
-    _latestVisibleId = items.lastOrNull?.id;
+    _latestVisibleId = items.isEmpty ? null : standaloneMedia.contains(items.length - 1)
+        ? 'media-${items.last.id}' : items.last.id;
     final rows = <({int start, int end, bool header})>[];
     for (var start = 0; start < items.length;) {
       var end = start + 1;
-      if (_isAction(items[start])) {
+      if (!standaloneMedia.contains(start) && _isAction(items[start])) {
         while (end < items.length &&
             items[end].turnId == items[start].turnId &&
-            _isAction(items[end])) {
+            !standaloneMedia.contains(end) && _isAction(items[end])) {
           end++;
         }
       }
@@ -533,6 +592,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         : rows.lastIndexWhere((r) => r.start <= boundary && r.end > boundary);
     Key keyAt(int i) {
       final row = rows[i];
+      if (standaloneMedia.contains(row.start)) return ValueKey('media-${items[row.start].id}');
       if (!row.header) return ValueKey(items[row.start].id);
       final anchor = boundary >= row.start && boundary < row.end
           ? boundary
@@ -543,6 +603,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final rowIndex = {for (var i = 0; i < rows.length; i++) keyAt(i): i};
     Widget rowAt(int index) {
       final row = rows[index];
+      if (standaloneMedia.contains(row.start)) {
+        return Padding(key:keyAt(index), padding:const EdgeInsets.symmetric(horizontal:24,vertical:8),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            for(final media in _mediaFor(items[row.start]))
+              MediaPreview(controller:controller,media:media,onError:widget.appController.reportError),
+          ]));
+      }
       if (!row.header) return _message(items[row.start]);
       final actions = items.getRange(row.start, row.end);
       final expanded = actions.any(
@@ -858,6 +925,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    _controlRetry?.cancel();
+    widget.appController.removeListener(_syncVisibility);
+    widget.appController.notifications.setVisibleThread(this, null);
+    WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_changed);
     _scroll.dispose();
     super.dispose();
@@ -1397,8 +1468,18 @@ class MessageTile extends StatelessWidget {
         final replies = QuestionReply.fromContent(item.data['content']);
         final texts = <String>[];
         final files = <JsonMap>[];
+        final nativePictures = <JsonMap>[];
+        final localPaths = <String>[];
         final references = <JsonMap>[];
         for (final part in asMaps(item.data['content'])) {
+          if (asMap(part['media']).isNotEmpty) {
+            nativePictures.add(asMap(part['media']));
+            continue;
+          }
+          if (part['type'] == 'localImage' && part['path'] is String) {
+            localPaths.add(part['path'] as String);
+            continue;
+          }
           if (part['type'] == 'skill') {
             references.add(part);
             continue;
@@ -1484,6 +1565,12 @@ class MessageTile extends StatelessWidget {
                     texts.join('\n\n'),
                     style: const TextStyle(fontSize: 15, height: 1.6),
                   ),
+                for (final picture in nativePictures)
+                  MediaPreview(controller:controller,media:picture,onError:onError),
+                for (final path in localPaths)
+                  if (!files.any((file) => file['path'] == path))
+                    ConversationImage(controller:controller,source:Uri.file(path, windows: RegExp(r'^[a-zA-Z]:').hasMatch(path)),
+                        name:path.replaceAll('\\','/').split('/').last, onError:onError),
                 if (files.isNotEmpty)
                   Wrap(
                     spacing: 8,
@@ -1544,60 +1631,9 @@ class MessageTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: item.streaming
-                  ? SelectableText(
-                      item.text.isEmpty ? 'Обработка…' : item.text,
-                      style: const TextStyle(fontSize: 16, height: 1.65),
-                    )
-                  : MarkdownBody(
-                      data: item.text,
-                      selectable: true,
-                      imageBuilder: (uri, title, alt) => ConversationImage(
-                        controller: controller,
-                        source: uri,
-                        name: alt ?? title ?? 'Изображение',
-                        onError: onError,
-                      ),
-                      styleSheet:
-                          MarkdownStyleSheet.fromTheme(Theme.of(context))
-                              .copyWith(
-                                p: TextStyle(
-                                  fontSize: 16,
-                                  height: 1.65,
-                                  color: colors.onSurface,
-                                ),
-                                code: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 13,
-                                  backgroundColor: colors.surfaceContainerHigh,
-                                ),
-                                codeblockDecoration: BoxDecoration(
-                                  color: colors.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                      onTapLink: (_, href, _) async {
-                        final uri = Uri.tryParse(href ?? '');
-                        if (uri != null &&
-                            ['https', 'http'].contains(uri.scheme)) {
-                          if (!await launchUrl(
-                            uri,
-                            mode: LaunchMode.externalApplication,
-                          )) {
-                            onError(
-                              const ApiError('Не удалось открыть ссылку.'),
-                            );
-                          }
-                        } else if (href != null && context.mounted) {
-                          await openConversationLink(
-                            context,
-                            controller,
-                            href,
-                            onError,
-                          );
-                        }
-                      },
-                    ),
+              child: AssistantMarkdown(
+                text: item.text, streaming: item.streaming, controller: controller, onError: onError,
+              ),
             ),
             IconButton(
               tooltip: 'Копировать ответ',
@@ -1658,22 +1694,7 @@ class MessageTile extends StatelessWidget {
           isAggregate: summary && item.data['diff'] is String,
         );
       }
-      if (item.type == 'reasoning') {
-        final summary = (item.data['summary'] as List? ?? [])
-            .whereType<String>()
-            .join('\n');
-        if (summary.isEmpty) return const SizedBox.shrink();
-        return ExpansionTile(
-          dense: true,
-          title: const Text('Краткие рассуждения', style: TextStyle(fontSize: 12)),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: SelectableText(summary),
-            ),
-          ],
-        );
-      }
+      if (item.type == 'reasoning') return const SizedBox.shrink();
       final title = switch (item.type) {
         'commandExecution' => 'Выполнение команды',
         'fileChange' => 'Изменения файлов',
@@ -1704,11 +1725,6 @@ class MessageTile extends StatelessWidget {
           item.data['action'] ??
           item.data['text'] ??
           '';
-      final mediaParts = item.type == 'mcpToolCall'
-          ? asMaps(asMap(item.data['result'])['content'])
-                .where((p) => asMap(p['media']).isNotEmpty)
-                .toList()
-          : <JsonMap>[];
       final textResult = item.type == 'mcpToolCall'
           ? asMaps(asMap(item.data['result'])['content'])
                 .where((p) => p['type'] == 'text')
@@ -1774,15 +1790,6 @@ class MessageTile extends StatelessWidget {
                     ),
                   ),
             children: [
-              for (final part in mediaParts)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: MediaPreview(
-                    controller: controller,
-                    media: asMap(part['media']),
-                    onError: onError,
-                  ),
-                ),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),

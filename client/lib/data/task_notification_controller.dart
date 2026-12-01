@@ -42,11 +42,33 @@ class TaskNotificationController extends ChangeNotifier {
     final generation = _generation;
     try {
       final value = await platform.configure(base, token, supported);
-      if (generation == _generation && !_disposed) settings = value;
+      if (generation == _generation && !_disposed) {
+        settings = value;
+        await platform.setVisibleThread(_foreground ? _visibleThread : null);
+      }
     } catch (_) {
       if (generation == _generation) warning = 'Нет связи со службой уведомлений. Откройте настройки и повторите попытку';
     }
     _notify();
+  }
+
+  Object? _visibleOwner;
+  String? _visibleThread;
+  void setVisibleThread(Object owner, String? id) {
+    if (_disposed || (id == null && !identical(owner, _visibleOwner))) return;
+    _visibleOwner = id == null ? null : owner;
+    if (_visibleThread == id) return;
+    _visibleThread = id;
+    unawaited(platform.setVisibleThread(id));
+  }
+
+  Future<void> connectionChannelSettings() async {
+    try {
+      await platform.connectionChannelSettings();
+    } catch (_) {
+      warning = 'Откройте настройки уведомлений приложения и выберите канал фонового подключения.';
+      _notify();
+    }
   }
 
   void receive(TaskNotice notice) {
@@ -54,6 +76,7 @@ class TaskNotificationController extends ChangeNotifier {
     while (_seen.length > 256) {
       _seen.remove(_seen.first);
     }
+    if (_foreground && notice.threadId == _visibleThread && !notice.question && !notice.failed && !notice.resolved) return;
     _notices.removeWhere((item) => item.key == notice.key);
     if (notice.resolved) {
       _schedule();
@@ -150,6 +173,8 @@ class TaskNotificationController extends ChangeNotifier {
   Future<void> clear() async {
     _generation++;
     _active = false;
+    _visibleOwner = null;
+    _visibleThread = null;
     busy = false;
     _notices.clear();
     _seen.clear();

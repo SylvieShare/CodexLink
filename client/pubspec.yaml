@@ -1,12 +1,14 @@
 name: codex_link
 description: "Мобильный клиент для работы с чатами на компьютере."
 publish_to: 'none'
-version: 0.2.3+14
+version: 0.2.4+15
 
 environment:
   sdk: ^3.13.4
 
 dependencies:
+  crypto: ^3.0.7
+  path_provider: ^2.1.6
   cupertino_icons: ^2.0.0
   file_picker: ^13.1.0
   flutter:

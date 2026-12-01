@@ -42,6 +42,23 @@ public sealed class MediaStore
             }
             else if (type == "imageView" && item.String("path") is { } path)
                 item["media"] = await SaveAsync(threadId, item.String("id")!, null, path, ct);
+            else if ((type == "dynamicToolCall" || type == "userMessage") &&
+                item[type == "userMessage" ? "content" : "contentItems"] is JsonArray outputs)
+            {
+                var index = 0;
+                foreach (var part in outputs.OfType<JsonObject>())
+                {
+                    if (part.String("type") is not ("inputImage" or "image")) continue;
+                    var url = part.String("imageUrl") ?? part.String("url");
+                    if (url is null) continue;
+                    part.Remove("imageUrl");
+                    part.Remove("url");
+                    if (url.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+                        part["media"] = await SaveAsync(threadId, item.String("id") + ":" + index++, url, null, ct);
+                    else if (Uri.TryCreate(url, UriKind.Absolute, out var remote) && remote.Scheme is "http" or "https")
+                        part["media"] = Json.Object(("externalUrl", url), ("name", "Изображение"));
+                }
+            }
             else if (type == "mcpToolCall" && item["result"]?["content"] is JsonArray content)
             {
                 var index = 0;

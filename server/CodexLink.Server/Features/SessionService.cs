@@ -29,6 +29,7 @@ public sealed partial class SessionService
         public long SettingsEventVersion { get; set; }
         public TaskCompletionSource<JsonNode?>? SettingsChanged { get; set; }
         public string? PendingPermissionPreset { get; set; }
+        public bool ExternalWriter { get; set; }
         public string? ControlReason { get; set; }
         public DateTimeOffset Accessed { get; set; } = DateTimeOffset.UtcNow;
     }
@@ -103,11 +104,13 @@ public sealed partial class SessionService
         }
     }
 
+    private static JsonArray ThreadSources() => new JsonArray("cli", "vscode", "exec", "appServer", "subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther", "unknown");
+
     public async Task<JsonNode?> ListAsync(string? projectId, string? cursor, string? search, bool archived, CancellationToken cancellationToken)
     {
         var parameters = Json.Object(("cursor", cursor), ("limit", 30), ("sortKey", "updated_at"),
             ("modelProviders", new JsonArray()), ("archived", archived),
-            ("sourceKinds", new JsonArray("cli", "vscode", "exec", "appServer", "subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther", "unknown")));
+            ("sourceKinds", ThreadSources()));
         if (!string.IsNullOrEmpty(projectId)) parameters["projectId"] = projectId;
         if (!string.IsNullOrWhiteSpace(search)) parameters["searchTerm"] = search.Trim();
         var result = await _rpc.CallAsync("thread/list", parameters, cancellationToken);
@@ -119,8 +122,29 @@ public sealed partial class SessionService
                     { state.CloseRequested = false; state.Loaded = false; state.ActiveTurn = null; }
                     row!["closePending"] = state.CloseRequested;
                     row["closedByClient"] = state.Closed;
+                    row["externalWriter"] = state.ExternalWriter && !state.Archived && !state.Closed;
                 }
         return result;
+    }
+
+    public async Task<JsonArray> ArchivedIdsAsync(CachedThreadsRequest request, CancellationToken ct)
+    {
+        if (request.ThreadIds is not { Length: > 0 and <= 100 } ||
+            request.ThreadIds.Any(id => string.IsNullOrEmpty(id) || id.Length > 150))
+            throw new ApiException(400, "invalid_threads", "Некорректный список чатов.");
+        var ids = request.ThreadIds.ToHashSet(StringComparer.Ordinal);
+        var found = new JsonArray();
+        var parameters = Json.Object(("archived", true), ("limit", 100), ("modelProviders", new JsonArray()),
+            ("sourceKinds", ThreadSources()), ("includedThreadIds", new JsonArray(ids.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray())));
+        do
+        {
+            var page = await _rpc.CallAsync("thread/list", parameters, ct);
+            if (page?["data"] is JsonArray rows)
+                foreach (var row in rows)
+                    if (row.String("id") is { } id && ids.Contains(id)) found.Add((JsonNode?)JsonValue.Create(id));
+            parameters["cursor"] = page.String("nextCursor");
+        } while (parameters.String("cursor") is not null);
+        return found;
     }
 
     public async Task<JsonNode?> CreateAsync(CreateThreadRequest request)
@@ -213,6 +237,47 @@ public sealed partial class SessionService
             throw new ApiException(409, "project_busy", "В этом проекте уже выполняется задача или цель. Завершите или приостановите её.");
     }
 
+    private void SetExternalWriter(string id, SessionState session, bool external)
+    {
+        if (session.ExternalWriter == external) return;
+        session.ExternalWriter = external;
+        _events.Publish("thread/control/changed", Json.Object(("threadId", id), ("externalWriter", external)));
+    }
+
+    private async Task RefreshControlAsync(string id, SessionState session)
+    {
+        try
+        {
+            await ResumeInsideLockAsync(id, session, refreshSettings: true);
+            SetExternalWriter(id, session, false);
+        }
+        catch (ApiException e) when (e.Code == "codex_rpc_error" && e.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase))
+        {
+            session.Loaded = false;
+            session.ControlReason = "Чатом управляет другой клиент. Когда он освободит чат, отправка станет доступна автоматически.";
+            SetExternalWriter(id, session, true);
+        }
+    }
+
+    public async Task<JsonObject> CheckControlAsync(string id, CancellationToken ct)
+    {
+        await AuthorizeAsync(id, ct);
+        var session = _sessions[id];
+        await session.Gate.WaitAsync(ct);
+        try
+        {
+            if (session.ExternalWriter && !session.Closed && !session.Archived)
+                await RefreshControlAsync(id, session);
+            var external = session.ExternalWriter && !session.Closed && !session.Archived;
+            // Another process does not send its events to this gateway. Check metadata
+            // before asking the client to fetch any history.
+            var metadata = external ? await _rpc.CallAsync("thread/read",
+                Json.Object(("threadId", id), ("includeTurns", false)), ct) : null;
+            return Json.Object(("externalWriter", external), ("updatedAt", metadata?["thread"]?["updatedAt"].Copy()));
+        }
+        finally { session.Gate.Release(); }
+    }
+
     public async Task<JsonObject> SnapshotAsync(string id, bool archived, CancellationToken cancellationToken, bool reopen = false)
     {
         await AuthorizeAsync(id, cancellationToken);
@@ -225,13 +290,9 @@ public sealed partial class SessionService
             session.ControlReason = archived ? "Чат в архиве. Восстановите его для отправки сообщений или изменения цели."
                 : session.Closed ? "Чат закрыт или закрывается. Для продолжения откройте его снова." : null;
             if (!archived && !session.Closed)
-            {
-                try { await ResumeInsideLockAsync(id, session, refreshSettings: true); }
-                catch (ApiException e) when (e.Code == "codex_rpc_error" && e.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase))
-                {
-                    session.ControlReason = "Другой процесс на компьютере управляет этим чатом. История доступна для чтения. Закройте чат в исходном клиенте и обновите его здесь.";
-                }
-            }
+                await RefreshControlAsync(id, session);
+            else
+                SetExternalWriter(id, session, false);
             var metadata = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)), cancellationToken);
             if (_rpc.Shared && session.Loaded && session.Materialized && !archived)
             {
@@ -246,7 +307,7 @@ public sealed partial class SessionService
                 ("usage", session.Usage.Copy()), ("goal", session.Goal.Copy()),
                 ("permissions", session.Permissions.Copy()),
                 ("serviceTier", session.ServiceTier), ("serviceTierKnown", session.ServiceTierKnown),
-                ("canControl", session.ControlReason is null), ("controlReason", session.ControlReason), ("archived", archived), ("closed", session.Closed),
+                ("externalWriter", session.ExternalWriter), ("canControl", session.ControlReason is null), ("controlReason", session.ControlReason), ("archived", archived), ("closed", session.Closed),
                 ("approvals", new JsonArray(_rpc.Approvals.Where(a => a?["params"].String("threadId") == id).Select(a => a.Copy()).ToArray())),
                 ("attachments", JsonSerializer.SerializeToNode(_attachments.ForThread(id), JsonContext.Default.AttachmentRecordArray)));
         }

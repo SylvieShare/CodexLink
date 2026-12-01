@@ -4,6 +4,15 @@ namespace CodexLink.Server.Features;
 
 public sealed partial class SessionService
 {
+    public async Task SetNameAsync(string id, SetThreadNameRequest request, CancellationToken ct)
+    {
+        var name = request.Name?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Any(char.IsControl))
+            throw new ApiException(400, "invalid_thread_name", "Введите название чата в одну строку.");
+        await AuthorizeAsync(id, ct);
+        await _rpc.CallAsync("thread/name/set", Json.Object(("threadId", id), ("name", name)), ct);
+    }
+
     public Task<JsonNode?> ArchiveAsync(string id, ThreadActionRequest request, string device) =>
         _operations.RunAsync(device, request.RequestId, "archive:" + id, async () =>
         {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
@@ -44,9 +46,51 @@ String _reset(JsonMap window) {
   return 'Сброс ${pad(date.day)}.${pad(date.month)}, ${pad(date.hour)}:${pad(date.minute)}';
 }
 
-class WeeklyUsage extends StatelessWidget {
+double? elapsedWeekPercent(JsonMap window, DateTime now) {
+  final reset = window['resetsAt'];
+  if (reset is! num || reset <= 0 || window['windowDurationMins'] != _week) {
+    return null;
+  }
+  const length = Duration(minutes: _week);
+  final remaining = reset * 1000 - now.millisecondsSinceEpoch;
+  return (100 * (1 - remaining / length.inMilliseconds))
+      .clamp(0, 100)
+      .toDouble();
+}
+
+class WeeklyUsage extends StatefulWidget {
   const WeeklyUsage({super.key, required this.controller});
   final AppController controller;
+  @override
+  State<WeeklyUsage> createState() => _WeeklyUsageState();
+}
+
+class _WeeklyUsageState extends State<WeeklyUsage> {
+  late final Timer _clock;
+  num? _refreshedReset;
+  AppController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      final reset = weeklyQuota(controller.accountUsage)['resetsAt'];
+      if (reset is! num) return;
+      if (controller.usable &&
+          reset * 1000 <= DateTime.now().millisecondsSinceEpoch &&
+          reset != _refreshedReset) {
+        _refreshedReset = reset;
+        unawaited(controller.refreshUsage(force: true));
+      }
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -55,16 +99,18 @@ class WeeklyUsage extends StatelessWidget {
       final window = weeklyQuota(controller.accountUsage);
       final used = _used(window);
       final label = _percent(used);
+      final elapsed = elapsedWeekPercent(window, DateTime.now());
       final colors = Theme.of(context).colorScheme;
       void open() => showLimits(context, controller);
-      final summary = 'Недельный расход: $label. ${_reset(window)}';
+      final summary =
+          'Недельный расход: $label. Прошло недели: ${_percent(elapsed)}. ${_reset(window)}';
       return IconButton(
         key: const ValueKey('weekly-limit-ring'),
         tooltip: '$summary. Показать лимиты',
         onPressed: open,
         icon: ExcludeSemantics(
           child: SizedBox.square(
-            dimension: 36,
+            dimension: 40,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -76,8 +122,22 @@ class WeeklyUsage extends StatelessWidget {
                     strokeCap: StrokeCap.round,
                   ),
                 ),
+                Positioned.fill(
+                  left: 5,
+                  top: 5,
+                  right: 5,
+                  bottom: 5,
+                  child: CircularProgressIndicator(
+                    key: const ValueKey('weekly-time-ring'),
+                    value: (elapsed ?? 0) / 100,
+                    strokeWidth: 2,
+                    color: colors.tertiary,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    strokeCap: StrokeCap.round,
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(8),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
@@ -209,6 +269,13 @@ class QuotaRow extends StatelessWidget {
             minHeight: 6,
             borderRadius: BorderRadius.circular(6),
           ),
+          if (duration == _week) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Прошло недели: ${_percent(elapsedWeekPercent(window, DateTime.now()))}',
+              style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
+            ),
+          ],
           const SizedBox(height: 6),
           Text(
             [

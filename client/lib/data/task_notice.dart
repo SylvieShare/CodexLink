@@ -37,6 +37,7 @@ class TaskNotificationSettings {
     this.permission = 'unavailable',
     this.enabled = false,
     this.batteryExempt = false,
+    this.hasConnectionChannel = false,
     this.connection = 'stopped',
     this.error,
   });
@@ -46,6 +47,7 @@ class TaskNotificationSettings {
         permission: value['permission'] as String? ?? 'unavailable',
         enabled: value['enabled'] == true,
         batteryExempt: value['batteryExempt'] == true,
+        hasConnectionChannel: value['hasConnectionChannel'] == true,
         connection: value['connection'] as String? ?? 'stopped',
         error: value['error'] as String?,
       );
@@ -53,6 +55,7 @@ class TaskNotificationSettings {
   final String permission;
   final bool enabled;
   final bool batteryExempt;
+  final bool hasConnectionChannel;
   final String connection;
   final String? error;
   bool get android => platform == 'android';

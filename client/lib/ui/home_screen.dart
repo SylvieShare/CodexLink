@@ -8,6 +8,7 @@ import '../data/app_controller.dart' as app;
 import '../data/models.dart';
 import 'conversation_screen.dart';
 import 'project_group_header.dart';
+import 'settings_screen.dart';
 import 'project_appearance_dialog.dart';
 import 'usage_panels.dart';
 import 'workspace_picker.dart';
@@ -38,6 +39,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     controller.updates.notice.addListener(_showUpdateNotice);
     _showUpdateNotice();
     _threadScroll.addListener(_loadMoreThreads);
+  }
+
+  void _settings() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen(display: controller.conversation.display),
+    ));
   }
 
   Future<void> _showUpdates() async {
@@ -477,7 +484,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         final project = controller.projectGroups.projectFor(group);
                         final rail = projectRailColor(project, colors);
                         if (thread == null) {
-                          return ProjectGroupHeader(
+                          return Padding(
+                            padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
+                            child: ProjectGroupHeader(
                             key: ValueKey('group-${group.key}'), name: group.name,
                             project: project, api: controller.api, color: rail,
                             expanded: !controller.collapsedGroups.contains(group.key),
@@ -486,7 +495,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               final changed = await editProjectAppearance(context, controller.api, project);
                               if (changed == true && mounted) await _perform(controller.loadProjects);
                             },
-                          );
+                          ));
                         }
                         final selected =
                             controller.conversation.threadId == thread['id'];
@@ -506,14 +515,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           child: ThreadListTile(
                             id: id,
                             title: title,
-                            subtitle:
-                                '${entry.group.key == 'unassigned' ? threadLocation(thread) : threadSourceLabel(thread)} · ${_time(thread['updatedAt'])}',
                             running: active,
+                            externalWriter: thread['externalWriter'] == true,
                             closing: thread['closePending'] == true,
                             selected: selected,
                             archived: controller.archivedThreads,
                             busy: controller.threadActionBusy(id),
                             onOpen: () => _select(id),
+                            onRename: controller.usable && controller.status['threadRename'] == true
+                                ? (name) => controller.renameThread(id, name) : null,
                             onArchive:
                                 controller.usable &&
                                     controller.threadActionsSupported
@@ -550,6 +560,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 children: [
                   Flexible(child: ConnectionIndicator(controller: controller)),
                   const Spacer(),
+                  IconButton(tooltip: 'Настройки', onPressed: _settings,
+                      icon: const Icon(Icons.settings_outlined, size: 18)),
                   IconButton(
                     tooltip: 'Проверить обновления',
                     onPressed: _showUpdates,
@@ -629,6 +641,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         context,
                         controller.notifications,
                       );
+                    case 'settings':
+                      _settings();
                     case 'updates':
                       _showUpdates();
                     case 'logout':
@@ -647,6 +661,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       controller.archivedThreads ? 'Активные чаты' : 'Открыть архив',
                     ),
                   ),
+                  const PopupMenuItem(value: 'settings', child: Text('Настройки')),
                   const PopupMenuItem(value: 'refresh', child: Text('Обновить список')),
                   PopupMenuItem(
                     value: 'theme',
@@ -671,13 +686,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
       ],
     );
-  }
-
-  String _time(dynamic seconds) {
-    if (seconds is! num) return 'Работа ещё не началась';
-    final date = DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000)
-        .toLocal();
-    return '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   @override

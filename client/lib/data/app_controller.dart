@@ -10,6 +10,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../platform/transport.dart' as transport;
 import 'api_client.dart';
+import 'chat_image_cache.dart';
 import 'conversation_controller.dart';
 import 'task_notification_controller.dart';
 import 'update_controller.dart';
@@ -27,6 +28,7 @@ class AppController extends ChangeNotifier {
   AppController({
     ApiClient? api,
     TaskNotificationController? notifications,
+    ChatImageCache? imageCache,
     UpdateController? updates,
   }) : api = api ?? ApiClient(),
        notifications = notifications ?? TaskNotificationController() {
@@ -34,6 +36,7 @@ class AppController extends ChangeNotifier {
     this.updates.addListener(notifyListeners);
     conversation = ConversationController(
       this.api,
+      imageCache: imageCache,
       onError: reportError,
       onTurnFinished: () {
         unawaited(refreshUsage());
@@ -116,6 +119,7 @@ class AppController extends ChangeNotifier {
     try {
       final preferences = await SharedPreferences.getInstance();
       dark = preferences.getBool('dark') ?? false;
+      conversation.display.load(preferences);
       address = preferences.getString('server_address') ?? address;
       final token = await transport.loadToken();
       api.configure(address, token);
@@ -157,6 +161,9 @@ class AppController extends ChangeNotifier {
     connection = ConnectionState.connecting;
     notifyListeners();
     try {
+      if (api.token != null && (api.base.origin != server || api.token != token)) {
+        await conversation.images.clearAccount();
+      }
       api.configure(server, token);
       await api.login(token);
       address = api.base.origin;
@@ -186,9 +193,37 @@ class AppController extends ChangeNotifier {
       await loadProjects().catchError(reportError);
       models = asMaps(asMap(await api.request('GET', '/api/models'))['data']);
       await loadThreads();
+      _reconcileImageCache();
     }
     unawaited(refreshUsage());
     await connectEvents();
+  }
+
+  Future<void>? _cacheReconciliation;
+  void _reconcileImageCache() {
+    _cacheReconciliation ??= _removeArchivedImages().catchError((Object error) {
+      // The next successful reconnect retries this maintenance.
+      debugPrint('CodexLink: image cache check failed (${error.runtimeType})');
+    }).whenComplete(() => _cacheReconciliation = null);
+  }
+
+  Future<void> _removeArchivedImages() async {
+    final account = _accountGeneration;
+    final cache = conversation.images;
+    final scope = cache.scope;
+    final ids = (await cache.cachedThreads()).toList();
+    for (var i = 0; i < ids.length; i += 100) {
+      if (_disposed || account != _accountGeneration || !authenticated) return;
+      final batch = ids.skip(i).take(100).toList();
+      final archived = await api.request('POST','/api/threads/archive-status',body:{'threadIds':batch});
+      if (_disposed || account != _accountGeneration || !authenticated) return;
+      if (archived is List) {
+        for (final id in archived.whereType<String>().where(batch.contains)) {
+          if (_disposed || account != _accountGeneration || scope != cache.scope) return;
+          await cache.clearThread(id);
+        }
+      }
+    }
   }
 
   Future<void> ensureRuntime() {
@@ -283,6 +318,32 @@ class AppController extends ChangeNotifier {
     } finally {
       if (generation == _threadListGeneration && !_disposed) {
         loadingThreads = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> renameThread(String id, String value) async {
+    if (!usable || status['threadRename'] != true || threadActionBusy(id)) {
+      throw const ApiError('Переименование сейчас недоступно.');
+    }
+    final name = value.trim();
+    if (name.isEmpty) throw const ApiError('Введите название чата.');
+    final account = _accountGeneration;
+    final start = _threadEventRevision;
+    final operation = newRequestId();
+    _threadActions[id] = operation;
+    notifyListeners();
+    try {
+      await api.request('PUT', '/api/threads/${Uri.encodeComponent(id)}/name', body: {'name': name});
+      if (_disposed || account != _accountGeneration || !authenticated) return;
+      if ((_threadChanges[id]?['name']?.$1 ?? 0) <= start) {
+        _patchThread(id, {'name': name});
+        conversation.handleEvent('thread/name/updated', {'threadId': id, 'threadName': name});
+      }
+    } finally {
+      if (!_disposed && _threadActions[id] == operation) {
+        _threadActions.remove(id);
         notifyListeners();
       }
     }
@@ -386,8 +447,10 @@ class AppController extends ChangeNotifier {
   void _applyThreadLifecycle(String id, String state) {
     if (state == 'archived' || state == 'unarchived') {
       final archived = state == 'archived';
+      if (archived) unawaited(conversation.images.clearThread(id).catchError(reportError));
       _patchThread(id, {
         'archived': archived,
+        'externalWriter': false,
         'status': {'type': 'notLoaded'},
         'closePending': false,
         'closedByClient': archived,
@@ -483,6 +546,7 @@ class AppController extends ChangeNotifier {
     try {
       await conversation.select(id, archived: archivedThreads);
       if (request != _selectionRequest || _disposed) return;
+      _patchThread(id, {'externalWriter': conversation.externalWriter});
       for (final event in _buffer) {
         _dispatch(event);
       }
@@ -631,6 +695,7 @@ class AppController extends ChangeNotifier {
       if (status['codex'] == 'ready') {
         await conversation.reload();
         await loadThreads();
+        _reconcileImageCache();
       }
       if (!_currentConnection(generation)) return;
       for (final event in _buffer) {
@@ -683,7 +748,10 @@ class AppController extends ChangeNotifier {
     }
     final id = parameters['threadId'] as String?;
     if (id != null) {
-      if (method == 'thread/lifecycle/changed') {
+      if (method == 'thread/control/changed') {
+        _patchThread(id, {'externalWriter': parameters['externalWriter'] == true});
+        notifyListeners();
+      } else if (method == 'thread/lifecycle/changed') {
         _applyThreadLifecycle(id, parameters['state'] as String? ?? '');
       } else if (method == 'thread/closed' ||
           method == 'thread/archived' ||
@@ -757,6 +825,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> foreground() async {
     _foreground = true;
+    if (authenticated && status['codex'] == 'ready') _reconcileImageCache();
     notifications.foreground(true);
     if (!authenticated) return;
     unawaited(updates.check());
@@ -879,6 +948,8 @@ class AppController extends ChangeNotifier {
     _threadChanges.clear();
     await notifications.clear();
     await transport.saveToken(null);
+    await conversation.images.clearAccount();
+    api.token = null;
     authenticated = false;
     _threadListGeneration++;
     _accountGeneration++;

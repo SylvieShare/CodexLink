@@ -107,6 +107,19 @@ class ApiClient {
     await transport.saveToken(secret);
   }
 
+  Future<http.StreamedResponse> openImage(Uri source, {required bool local, required Future<void> abort}) {
+    if (!{'https','http'}.contains(source.scheme) || source.host.isEmpty ||
+        (local && source.origin != base.origin)) {
+      throw const ApiError('Недопустимый адрес изображения.');
+    }
+    final request = http.AbortableRequest('GET', source, abortTrigger: abort);
+    if (local) {
+      request.followRedirects = false;
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    }
+    return _client.send(request).timeout(const Duration(seconds: 30));
+  }
+
   Future<http.Response> getFile(Uri uri) async {
     if (uri.origin != base.origin) throw const ApiError('Адрес файла должен принадлежать подключённому шлюзу.');
     final response = await _client.get(uri, headers: headers);

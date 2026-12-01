@@ -15,6 +15,8 @@ abstract class TaskNotificationPlatform {
   Future<TaskNotificationSettings> disable();
   Future<void> backgroundAccess();
   Future<void> notificationSettings();
+  Future<void> connectionChannelSettings() async {}
+  Future<void> setVisibleThread(String? threadId) async {}
   Future<void> clear();
   void dispose();
 }

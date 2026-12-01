@@ -3,6 +3,14 @@ import 'package:codex_link/ui/usage_panels.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('elapsed time uses the actual reset, including across timezone changes', () {
+    final reset = DateTime.utc(2026, 12, 3, 17);
+    final week = {'windowDurationMins':10080,'resetsAt':reset.millisecondsSinceEpoch ~/ 1000};
+    expect(elapsedWeekPercent(week,reset.subtract(const Duration(days:8))),0);
+    expect(elapsedWeekPercent(week,reset.subtract(const Duration(hours:84)).toLocal()),50);
+    expect(elapsedWeekPercent(week,reset.add(const Duration(hours:1))),100);
+    expect(elapsedWeekPercent({},reset),isNull);
+  });
   test('duplicate native projects and legacy directories share one block', () {
     final catalog = ProjectGroups([
       {

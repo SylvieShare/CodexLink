@@ -107,7 +107,7 @@ app.MapGet("/api/status", async (CodexRpc rpc, CancellationToken ct) =>
     return JsonResult(Json.Object(("gateway", "ready"), ("codex", rpc.State), ("codexVersion", rpc.Version),
         ("account", account), ("maxFileBytes", configuration.Value.MaxFileBytes), ("codexTransport", rpc.Ready ? rpc.Shared ? "shared" : "stdio" : null),
         ("onDemandRuntime", true), ("codexError", rpc.StartupError),
-        ("taskNotifications", true), ("queuedMessages", true), ("automaticInput", true), ("threadActions", true)));
+        ("taskNotifications", true), ("queuedMessages", true), ("automaticInput", true), ("threadActions", true), ("threadRename", true)));
 });
 app.MapGet("/api/version", () => JsonResult(GatewayVersion.Read()))
     .WithSummary("Read the running gateway version and download platform without starting Codex");
@@ -135,6 +135,8 @@ app.MapGet("/api/directories", (string? path, bool? hidden, string? search, int?
 app.MapPost("/api/directories", (CreateDirectoryRequest request) => JsonResult(HostDirectories.Create(request), 201));
 app.MapGet("/api/models", async (CodexRpc rpc, CancellationToken ct) => JsonResult(await rpc.CallAsync("model/list", Json.Object(("limit", 100)), ct)));
 app.MapGet("/api/threads", async (string? projectId, string? cursor, string? search, bool? archived, SessionService sessions, CancellationToken ct) => JsonResult(await sessions.ListAsync(projectId, cursor, search, archived ?? false, ct)));
+app.MapPost("/api/threads/archive-status", async (CachedThreadsRequest request, SessionService sessions, CancellationToken ct) =>
+    JsonResult(await sessions.ArchivedIdsAsync(request, ct)));
 app.MapPost("/api/threads", async (CreateThreadRequest request, SessionService sessions, HttpContext context) =>
 {
     var result = await sessions.CreateAsync(request);
@@ -142,6 +144,13 @@ app.MapPost("/api/threads", async (CreateThreadRequest request, SessionService s
     return JsonResult(result, 201);
 });
 app.MapGet("/api/threads/{id}", async (string id, bool? archived, bool? reopen, SessionService sessions, CancellationToken ct) => JsonResult(await sessions.SnapshotAsync(id, archived ?? false, ct, reopen ?? false)));
+app.MapGet("/api/threads/{id}/control", async (string id, SessionService sessions, CancellationToken ct) =>
+    JsonResult(await sessions.CheckControlAsync(id, ct)));
+app.MapPut("/api/threads/{id}/name", async (string id, SetThreadNameRequest request, SessionService sessions, CancellationToken ct) =>
+{
+    await sessions.SetNameAsync(id, request, ct);
+    return TypedResults.NoContent();
+});
 app.MapPost("/api/threads/{id}/archive", async (string id, ThreadActionRequest request, SessionService sessions, HttpContext context) =>
     JsonResult(await sessions.ArchiveAsync(id, request, (string)context.Items["deviceId"]!)));
 app.MapPost("/api/threads/{id}/close", async (string id, ThreadActionRequest request, SessionService sessions, HttpContext context) =>

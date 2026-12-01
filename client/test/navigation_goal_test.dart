@@ -93,6 +93,25 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('space separates project rails and only a confirmed locked chat has the badge', (t) async {
+    final c = ready(ApiClient(client:MockClient((_) async => response({}))));
+    addTearDown(c.dispose);
+    c.projects = [
+      {'id':'a','name':'Первый','roots':[{'path':'/a'}]},
+      {'id':'b','name':'Второй','roots':[{'path':'/b'}]},
+    ];
+    c.threads = [
+      {'id':'one','projectId':'a','name':'Чат один','externalWriter':true},
+      {'id':'two','projectId':'b','name':'Чат два','status':{'type':'active'}},
+    ];
+    await t.pumpWidget(MaterialApp(home:HomeScreen(controller:c)));
+    expect(find.byTooltip('Чатом управляет другой клиент'), findsOneWidget);
+    final rails=find.byType(ProjectRail);
+    expect(rails, findsNWidgets(4));
+    expect(t.getTopLeft(rails.at(2)).dy-t.getBottomLeft(rails.at(1)).dy,closeTo(12,1));
+    expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
+    expect(find.text('Редактор'),findsNothing);
+  });
   testWidgets('project appearance edits update the header and the chat rail', (t) async {
     final changes = <http.Request>[];
     final project = <String, dynamic>{'id': 'native', 'name': 'Haven', 'roots': [{'path':'/haven'}]};

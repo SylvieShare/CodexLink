@@ -27,9 +27,18 @@ import kotlin.random.Random
 class TaskNotificationService : Service() {
     companion object {
         const val TASK_CHANNEL = "task_results"
-        private const val STATUS_CHANNEL = "task_connection"
+        const val STATUS_CHANNEL = "task_connection"
         private const val STATUS_ID = 7100
         internal val deliveryLock = Any()
+        private var visibleOwner: Any? = null
+        @Volatile private var visibleThread: String? = null
+
+        internal fun updateVisibleThread(owner: Any, id: String?) = synchronized(deliveryLock) {
+            if (id != null || visibleOwner === owner) {
+                visibleOwner = if (id == null) null else owner
+                visibleThread = id
+            }
+        }
         @Volatile var connection = "stopped"
             private set
         internal fun preparingToStart() {
@@ -196,7 +205,11 @@ class TaskNotificationService : Service() {
             if (id !in seen) {
                 // Persist after delivery: a process death can repeat a tag, but cannot acknowledge an unseen result.
                 if (state == "resolved") manager.cancel(tag, 0)
-                else postResult(thread, state, preview, tag, session)
+                else if (!(state == "completed" && visibleThread == thread &&
+                        getSystemService(android.os.PowerManager::class.java).isInteractive &&
+                        !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)) {
+                    postResult(thread, state, preview, tag, session)
+                }
                 seen.add(id)
                 store.preferences.edit().putString("seen", JSONArray(seen.takeLast(256)).toString()).commit()
             }
