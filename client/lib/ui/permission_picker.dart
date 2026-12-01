@@ -1,133 +1,74 @@
 import 'package:flutter/material.dart';
 
-import '../data/conversation_controller.dart';
-import '../data/api_client.dart';
+import '../data/app_controller.dart';
 
-class PermissionPicker extends StatelessWidget {
-  const PermissionPicker({
-    super.key,
-    required this.controller,
-    required this.onError,
-  });
-  final ConversationController controller;
-  final void Function(Object) onError;
+class PermissionPicker extends StatefulWidget {
+  const PermissionPicker({super.key, required this.controller});
+  final AppController controller;
+  @override
+  State<PermissionPicker> createState() => _PermissionPickerState();
+}
 
-  Future<void> _open(BuildContext context) async {
-    final threadId = controller.threadId;
-    if (threadId == null) return;
-    final options = controller.loadPermissionOptions();
+class _PermissionPickerState extends State<PermissionPicker> {
+  bool _saving = false;
+
+  Future<void> _open() async {
+    final controller = widget.controller;
+    final options = controller.sharedPermissionOptions();
     final selected = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Права чата'),
-        contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-        content: SizedBox(
-          width: 440,
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => FutureBuilder<List<JsonMap>>(
-              future: options,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) return Text('Не удалось прочитать права: ${snapshot.error}');
-                if (!snapshot.hasData) {
-                  return const SizedBox(
-                    height: 80,
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                return SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'Сейчас: ${controller.permissionLabel} · Применится со следующего шага',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final option in snapshot.data!)
-                        ListTile(
-                          enabled:
-                              option['allowed'] == true &&
-                              controller.canChangePermissions,
-                          selected:
-                              option['id'] == controller.permissions['preset'],
-                          leading: Icon(
-                            option['id'] == controller.permissions['preset']
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off,
-                          ),
-                          title: Text(option['label'] as String),
-                          subtitle: Text(
-                            option['allowed'] == true
-                                ? option['description'] as String
-                                : option['reason'] as String,
-                          ),
-                          onTap:
-                              option['allowed'] == true &&
-                                  controller.canChangePermissions
-                              ? () => Navigator.pop(
-                                  context,
-                                  option['id'] as String,
-                                )
-                              : null,
-                        ),
-                    ],
+        title: const Text('Права для всех чатов'),
+        content: SizedBox(width: 440, child: FutureBuilder(
+          future: options,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Text('${snapshot.error}');
+            final modes = snapshot.data;
+            if (modes == null) return const Center(heightFactor: 2, child: CircularProgressIndicator());
+            return ListenableBuilder(listenable: controller, builder: (context, _) => ListView(
+              shrinkWrap: true,
+              children: [
+                const Text('Выбор сохраняется на компьютере. У выполняющегося шага и активной цели остаются действующие права.'),
+                for (final mode in modes)
+                  ListTile(
+                    title: Text(mode['label'] as String),
+                    subtitle: Text((mode['allowed'] == true ? mode['description'] : mode['reason']) as String? ?? ''),
+                    enabled: controller.usable && mode['allowed'] == true,
+                    selected: controller.sharedPermissions['preset'] == mode['id'],
+                    trailing: controller.sharedPermissions['preset'] == mode['id'] ? const Icon(Icons.check) : null,
+                    onTap: () => Navigator.pop(context, mode['id']),
                   ),
-                );
-              },
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Отмена'),
-          ),
-        ],
+              ],
+            ));
+          },
+        )),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть'))],
       ),
     );
-    if (selected == null) return;
+    if (!mounted || selected == null || !controller.usable) return;
+    setState(() => _saving = true);
     try {
-      await controller.setPermissionPreset(selected, threadId);
+      await controller.saveSharedPermissions(selected);
     } catch (error) {
-      onError(error);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: controller.canChangePermissions
-        ? 'Изменить права чата'
-        : 'Права: ${controller.permissionLabel}. Завершите шаг и приостановите цель для смены прав',
-    child: TextButton.icon(
-      key: const ValueKey('permission-picker'),
-      onPressed: controller.canChangePermissions ? () => _open(context) : null,
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        visualDensity: VisualDensity.compact,
-      ),
-      icon: controller.permissionsBusy
-          ? const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Icon(
-              controller.permissions['preset'] == 'full-access'
-                  ? Icons.shield_rounded
-                  : Icons.shield_outlined,
-              size: 17,
-            ),
-      label: Text(
-        controller.permissionLabel,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
-      ),
-    ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final current = widget.controller.sharedPermissions;
+      return ListTile(
+        key: const ValueKey('permission-picker'),
+        leading: const Icon(Icons.shield_outlined),
+        title: const Text('Права для всех чатов'),
+        subtitle: Text(current['label'] as String? ?? 'Для общей настройки прав обновите шлюз.'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: !_saving && current.isNotEmpty && widget.controller.usable ? _open : null,
+      );
+    },
   );
 }

@@ -15,6 +15,17 @@ public static class PermissionModes
         new("full-access", "Полный доступ", "Доступны файлы компьютера и сеть без обычных подтверждений и изоляции. Включайте только для доверенных задач.", ":danger-full-access", "never", "user", "danger-full-access")
     ];
 
+    public static string Label(string preset) => preset == "inherit" ? "Как настроено в Codex"
+        : Modes.FirstOrDefault(m => m.Id == preset)?.Label
+            ?? throw new ApiException(400, "invalid_permissions", "Неизвестный режим доступа.");
+
+    public static async Task RequireAllowedAsync(CodexRpc rpc, string path, string preset)
+    {
+        var options = await OptionsAsync(rpc, path);
+        if (!options.Any(o => o.String("id") == preset && o?["allowed"]?.GetValue<bool>() == true))
+            throw new ApiException(403, "permissions_not_allowed", "Политика Codex запрещает выбранные права для этой рабочей папки.");
+    }
+
     public static JsonObject Parameters(string? preset)
     {
         var mode = Modes.FirstOrDefault(m => m.Id == preset)

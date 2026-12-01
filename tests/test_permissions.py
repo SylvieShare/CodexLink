@@ -1,10 +1,32 @@
-import json
+import json, uuid
 from test_gateway import GatewayFixture
 import test_shared_gateway as shared
 from websockets.sync.client import unix_connect
 
 
 class PermissionTests(GatewayFixture):
+    def test_global_mode_applies_to_new_and_existing_chats_and_defers_running_turns(self):
+        settings = '/api/settings/permissions'
+        existing = self.create()
+        self.assertEqual(self.request('GET', settings)[1]['current']['preset'], 'inherit')
+        self.assertEqual(self.request('PUT', settings, {'preset':'read-only'})[0], 200)
+        self.assertEqual(self.request('GET', '/api/status')[1]['chatPermissions']['preset'], 'read-only')
+        self.assertEqual(json.loads((self.data / 'chat-permissions.json').read_text())['preset'], 'read-only')
+        self.create()
+        self.assertEqual(self.calls('thread/start')[-1]['params']['permissions'], ':read-only')
+        path = f'/api/threads/{existing}/input/immediate'
+        code, result, _ = self.request('POST', path, {'requestId':str(uuid.uuid4()), 'text':'hold'})
+        self.assertEqual(code, 200, result)
+        self.assertEqual(self.calls('thread/settings/update')[-1]['params']['permissions'], ':read-only')
+        self.assertEqual(self.request('PUT', settings, {'preset':'auto-review'})[0], 200)
+        code, _, _ = self.request('POST', path, {'requestId':str(uuid.uuid4()), 'text':'more'})
+        self.assertEqual(code, 200)
+        self.assertEqual(len(self.calls('thread/settings/update')), 1)
+        self.assertEqual(len(self.calls('turn/steer')), 1)
+        (self.data / 'requirements.json').write_text(json.dumps({'allowedApprovalPolicies':['on-request']}))
+        self.assertEqual(self.request('PUT', settings, {'preset':'full-access'})[0], 403)
+        self.assertEqual(self.request('GET', settings)[1]['current']['preset'], 'auto-review')
+
     def test_four_permission_presets_confirm_actual_settings_and_persist_for_turns(self):
         tid = self.create()
         path = f'/api/threads/{tid}/permissions'

@@ -8,6 +8,21 @@ class AutomaticInputTests(GatewayFixture):
         body = {'requestId':str(uuid.uuid4()), 'text':text, **extra}
         return body, self.request('POST', f'/api/threads/{tid}/input', body)
 
+    def test_immediate_input_starts_or_steers_once_without_a_queue_entry(self):
+        tid = self.create()
+        path = f'/api/threads/{tid}/input/immediate'
+        code, result, _ = self.request('POST', path, {'requestId':str(uuid.uuid4()), 'text':'hold'})
+        self.assertEqual(code, 200)
+        turn = result['turn']['id']
+        attachment = self.upload(tid, b'attachment')[1]
+        followup = {'requestId':str(uuid.uuid4()), 'text':'more', 'attachmentIds':[attachment['id']]}
+        code, received, _ = self.request('POST', path, followup)
+        self.assertEqual((code, received['turnId']), (200, turn))
+        self.assertEqual(self.request('POST', path, followup)[1], received)
+        self.assertEqual(len(self.calls('turn/steer')), 1)
+        self.assertEqual(self.calls('turn/steer')[0]['params']['expectedTurnId'], turn)
+        self.assertEqual(self.calls('thread/queue/add'), [])
+
     def test_automatic_input_starts_idle_and_queues_active_turn_with_send_now(self):
         tid = self.create()
         body, (code, result, _) = self.submit(tid, 'hold')

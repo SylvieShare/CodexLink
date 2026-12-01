@@ -5,7 +5,7 @@ import 'package:codex_link/data/api_client.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/data/conversation_controller.dart';
 import 'package:codex_link/ui/conversation_screen.dart';
-import 'package:codex_link/ui/permission_picker.dart';
+import 'package:codex_link/ui/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,81 +21,35 @@ http.Response json(Object value) => http.Response(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets(
-    'permission_picker_applies_confirmed_mode_and_hides_disallowed_actions',
-    (t) async {
-      final writes = <String>[];
-      final reply = Completer<http.Response>();
-      final c =
-          ConversationController(
-              ApiClient(
-                client: MockClient((r) async {
-                  if (r.method == 'PUT') {
-                    writes.add(r.body);
-                    return reply.future;
-                  }
-                  return json({
-                    'current': {'preset': 'default', 'label': 'Стандартные'},
-                    'options': [
-                      for (final (id, name) in [
-                        ('read-only', 'Только чтение'),
-                        ('default', 'Стандартные'),
-                        ('auto-review', 'Автопроверка'),
-                        ('full-access', 'Полный доступ'),
-                      ])
-                        {
-                          'id': id,
-                          'label': name,
-                          'description': '$name Описание прав',
-                          'allowed': id != 'full-access',
-                          'reason': 'Ограничение политики',
-                        },
-                    ],
-                  });
-                }),
-              ),
-              onError: (e) => fail('$e'),
-              onTurnFinished: () {},
-            )
-            ..threadId = 't'
-            ..permissions = {'preset': 'default', 'label': 'Стандартные'}
-            ..draft = 'next task';
-      addTearDown(c.dispose);
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListenableBuilder(
-              listenable: c,
-              builder: (_, _) =>
-                  PermissionPicker(controller: c, onError: (e) => fail('$e')),
-            ),
-          ),
-        ),
-      );
-      await t.tap(find.byKey(const ValueKey('permission-picker')));
-      await t.pumpAndSettle();
-      expect(find.text('Права чата'), findsOneWidget);
-      expect(find.text('Только чтение'), findsOneWidget);
-      expect(find.text('Полный доступ'), findsOneWidget);
-      expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).enabled,
-        isFalse,
-      );
-      await t.tap(find.text('Автопроверка'));
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 250));
-      expect(writes.map(jsonDecode), [
-        {'preset': 'auto-review'},
-      ]);
-      expect(c.permissionLabel, 'Стандартные');
-      expect(c.canSend, isFalse);
-      reply.complete(json({'preset': 'auto-review', 'label': 'Автопроверка'}));
-      await t.pumpAndSettle();
-      expect(c.permissionLabel, 'Автопроверка');
-      expect(find.text('Автопроверка'), findsOneWidget);
-      expect(c.canSend, isTrue);
-    },
-  );
+  testWidgets('settings can select one confirmed access mode without an open chat', (t) async {
+    final writes = <http.Request>[];
+    final reply = Completer<http.Response>();
+    final c = app.AppController(api: ApiClient(client: MockClient((r) async {
+      expect(r.url.path, '/api/settings/permissions');
+      if (r.method == 'PUT') { writes.add(r); return reply.future; }
+      return json({
+        'current': {'preset': 'inherit', 'label': 'Как настроено в Codex'},
+        'options': [
+          {'id':'read-only','label':'Только чтение','description':'Чтение','allowed':true},
+          {'id':'full-access','label':'Полный доступ','reason':'Ограничение политики','allowed':false},
+        ],
+      });
+    })))..authenticated = true..connection = app.ConnectionState.connected
+      ..status = {'chatPermissions':{'preset':'inherit','label':'Как настроено в Codex'}};
+    addTearDown(c.dispose);
+    await t.pumpWidget(MaterialApp(home: SettingsScreen(controller:c)));
+    expect(c.conversation.threadId,isNull);
+    await t.tap(find.byKey(const ValueKey('permission-picker')));
+    await t.pumpAndSettle();
+    expect(t.widget<ListTile>(find.widgetWithText(ListTile,'Полный доступ')).enabled,isFalse);
+    await t.tap(find.text('Только чтение'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(writes.single.body),{'preset':'read-only'});
+    expect(c.sharedPermissions['preset'],'inherit');
+    reply.complete(json({'preset':'read-only','label':'Только чтение'}));
+    await t.pumpAndSettle();
+    expect(find.text('Только чтение'),findsOneWidget);
+  });
 
   test(
     'permission_events_preserve_custom_modes_and_reject_running_task_changes',
@@ -185,7 +139,7 @@ void main() {
   });
 
   testWidgets(
-    'mobile_composer_keeps_permissions_and_actions_visible_without_overflow',
+    'mobile_composer_keeps_actions_visible_and_permissions_in_settings',
     (t) async {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
@@ -221,92 +175,14 @@ void main() {
         );
         await t.pumpAndSettle();
         expect(
-          find.byKey(const ValueKey('permission-picker')).hitTestable(),
-          findsOneWidget,
+          find.byKey(const ValueKey('permission-picker')),
+          findsNothing,
         );
         expect(find.byTooltip('Прикрепить файл').hitTestable(), findsOneWidget);
         expect(find.text('Отправить').hitTestable(), findsOneWidget);
         expect(t.takeException(), isNull);
       }
       await t.pumpWidget(const SizedBox.shrink());
-    },
-  );
-  testWidgets(
-    'permission_dialog_tracks_external_changes_and_disables_busy_thread',
-    (t) async {
-      final c =
-          ConversationController(
-              ApiClient(
-                client: MockClient(
-                  (_) async => json({
-                    'current': {'preset': 'default', 'label': 'Стандартные'},
-                    'options': [
-                      {
-                        'id': 'default',
-                        'label': 'Стандартные',
-                        'description': 'Проект',
-                        'allowed': true,
-                      },
-                      {
-                        'id': 'full-access',
-                        'label': 'Полный доступ',
-                        'description': 'Компьютер',
-                        'allowed': true,
-                      },
-                    ],
-                  }),
-                ),
-              ),
-              onError: (e) => fail('$e'),
-              onTurnFinished: () {},
-            )
-            ..threadId = 't'
-            ..permissions = {'preset': 'default', 'label': 'Стандартные'};
-      addTearDown(c.dispose);
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListenableBuilder(
-              listenable: c,
-              builder: (_, _) =>
-                  PermissionPicker(controller: c, onError: (e) => fail('$e')),
-            ),
-          ),
-        ),
-      );
-      await t.tap(find.byKey(const ValueKey('permission-picker')));
-      await t.pumpAndSettle();
-      expect(find.text('Сейчас: Стандартные · Применится со следующего шага'), findsOneWidget);
-      c.handleEvent('thread/settings/updated', {
-        'threadId': 't',
-        'permissions': {'preset': 'full-access', 'label': 'Полный доступ'},
-      });
-      await t.pump();
-      expect(find.text('Сейчас: Полный доступ · Применится со следующего шага'), findsOneWidget);
-      expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).selected,
-        isTrue,
-      );
-      expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, 'Стандартные')).selected,
-        isFalse,
-      );
-      c.handleEvent('turn/started', {
-        'threadId': 't',
-        'turn': {'id': 'active'},
-      });
-      await t.pump();
-      expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, 'Стандартные')).enabled,
-        isFalse,
-      );
-      expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).onTap,
-        isNull,
-      );
-      await t.tap(find.text('Отмена'));
-      await t.pumpAndSettle();
-      expect(c.permissionLabel, 'Полный доступ');
     },
   );
 }

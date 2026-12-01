@@ -35,32 +35,14 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
-    'default_followup_exposes_send_now_and_withdraw_before_submission',
+    'followup_steers_immediately_without_queue_controls',
     (t) async {
       final posts = <http.Request>[];
-      var queue = <JsonMap>[];
-      final a =
-          app.AppController(
-              api: ApiClient(
-                client: MockClient((r) async {
-                  if (r.method == 'GET') return json({'data': queue});
-                  posts.add(r);
-                  if (r.url.path.endsWith('/input')) {
-                    queue = [
-                      queued()
-                        ..['attachments'] = []
-                        ..['references'] = [],
-                    ];
-                    return json({'submission': queue.single});
-                  }
-                  if (r.url.path.endsWith('/send')) {
-                    queue = [];
-                    return json({'state': 'sent'});
-                  }
-                  throw StateError('Unexpected request: ${r.url.path}');
-                }),
-              ),
-            )
+      final a = app.AppController(api: ApiClient(client: MockClient((r) async {
+        if (r.method == 'GET') return json({'data': []});
+        posts.add(r);
+        return json({'turnId': 'running'});
+      })))
             ..authenticated = true
             ..connection = app.ConnectionState.connected;
       addTearDown(a.dispose);
@@ -68,7 +50,7 @@ void main() {
         ..threadId = 't'
         ..activeTurnId = 'running'
         ..queueSupported = true
-        ..automaticInputSupported = true;
+        ..immediateInputSupported = true;
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -85,22 +67,16 @@ void main() {
           ),
         ),
       );
-      await t.enterText(find.byType(TextField), 'Добавить в очередь');
+      await t.enterText(find.byType(TextField), 'Уточнение');
       await t.pump();
       await t.tap(find.text('Дополнить'));
       await t.pumpAndSettle();
-      expect(posts.single.url.path, '/api/threads/t/input');
-      expect(c.acceptedSteers, isEmpty);
-      expect(find.text('К отправке · Отправить после текущего шага'), findsOneWidget);
-      expect(find.byTooltip('Уточнить сейчас').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Отозвать').hitTestable(), findsOneWidget);
-      await t.tap(find.byTooltip('Уточнить сейчас'));
-      await t.pumpAndSettle();
-      expect(posts.last.url.path, '/api/threads/t/queue/queued-1/send');
-      expect(jsonDecode(posts.last.body)['expectedTurnId'], 'running');
-      expect(posts, hasLength(2));
+      expect(posts.single.url.path, '/api/threads/t/input/immediate');
+      expect(jsonDecode(posts.single.body)['text'], 'Уточнение');
+      expect(c.acceptedSteers, hasLength(1));
+      expect(find.byTooltip('Уточнить сейчас'), findsNothing);
+      expect(find.byTooltip('Отправить после текущего шага'), findsNothing);
       expect(c.queuedInputs, isEmpty);
-      expect(find.byTooltip('Отозвать'), findsNothing);
       expect(t.takeException(), isNull);
     },
   );
@@ -122,13 +98,13 @@ void main() {
               onTurnFinished: () {},
             )
             ..threadId = 't'
-            ..automaticInputSupported = true
+            ..immediateInputSupported = true
             ..queueSupported = true
             ..draft = 'Выбрать время отправки автоматически';
       addTearDown(c.dispose);
       // The UI may still look idle while the runtime has an active turn.
       expect(await c.send(), isTrue);
-      expect(posts.single.url.path, '/api/threads/t/input');
+      expect(posts.single.url.path, '/api/threads/t/input/immediate');
       final id = jsonDecode(posts.single.body)['requestId'];
       expect(c.acceptedSteers.single['id'], id);
       expect(c.draft, isEmpty);
@@ -195,7 +171,7 @@ void main() {
           )
           ..threadId = 't'
           ..activeTurnId = 'running'
-          ..automaticInputSupported = true
+          ..immediateInputSupported = true
           ..draft = 'already consumed';
     expect(await c.send(), isTrue);
     expect(c.acceptedSteers, isEmpty);
@@ -502,9 +478,9 @@ void main() {
       'existing draft\nСохранить сообщение в очереди',
     );
     await t.enterText(field, 'existing draft\nСохранить сообщение в очереди\nПродолжить редактирование');
-    await t.tap(find.byTooltip('Отправить после текущего шага'));
+    await t.tap(find.text('Дополнить'));
     await t.pumpAndSettle();
-    expect(posts.last.url.path, '/api/threads/t/queue');
+    expect(posts.last.url.path, '/api/threads/t/turns/running/steer');
     expect(
       jsonDecode(posts.last.body)['text'],
       'existing draft\nСохранить сообщение в очереди\nПродолжить редактирование',

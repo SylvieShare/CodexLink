@@ -34,6 +34,7 @@ public sealed partial class SessionService
         public DateTimeOffset Accessed { get; set; } = DateTimeOffset.UtcNow;
     }
     private readonly Configuration _config;
+    private readonly SharedChatPermissions _sharedPermissions;
     private readonly CodexRpc _rpc;
     private readonly AttachmentStore _attachments;
     private readonly Operations _operations;
@@ -44,10 +45,10 @@ public sealed partial class SessionService
     private readonly ConcurrentDictionary<string, SessionState> _sessions = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _projectGates = new();
 
-    public SessionService(Configuration config, CodexRpc rpc, AttachmentStore attachments, Operations operations, ComposerCatalog catalog, MediaStore media, ProjectCatalog projects, Realtime.EventHub events)
+    public SessionService(Configuration config, CodexRpc rpc, AttachmentStore attachments, Operations operations, ComposerCatalog catalog, MediaStore media, ProjectCatalog projects, Realtime.EventHub events, SharedChatPermissions sharedPermissions)
     {
         _config = config; _rpc = rpc; _attachments = attachments; _operations = operations; _catalog = catalog; _media = media;
-        _projects = projects; _events = events;
+        _projects = projects; _events = events; _sharedPermissions = sharedPermissions;
         rpc.Notification += OnNotification;
     }
 
@@ -161,7 +162,10 @@ public sealed partial class SessionService
                 throw new ApiException(400, "invalid_project_root", "Рабочая папка должна принадлежать выбранному проекту.");
         }
         var project = _config.ProjectForPath(HostDirectories.Existing(path));
-        var parameters = SessionParameters(project);
+        var preset = _sharedPermissions.Preset;
+        if (preset is not null) await PermissionModes.RequireAllowedAsync(_rpc, project.Path, preset);
+        var parameters = PermissionModes.Parameters(preset ?? "default");
+        parameters["cwd"] = project.Path;
         if (codexProject is not null)
         {
             parameters["projectId"] = request.ProjectId;
@@ -200,9 +204,6 @@ public sealed partial class SessionService
         state.Accessed = DateTimeOffset.UtcNow;
         return state.Project;
     }
-
-    private JsonObject SessionParameters(ProjectConfig project) => Json.Object(("cwd", project.Path),
-        ("permissions", ":workspace"), ("approvalPolicy", "on-request"), ("approvalsReviewer", "user"));
 
     private async Task ResumeInsideLockAsync(string id, SessionState session, bool refreshSettings = false)
     {
@@ -331,7 +332,6 @@ public sealed partial class SessionService
 
     public async Task<JsonNode?> SetPermissionsAsync(string id, SetPermissionsRequest request)
     {
-        var parameters = PermissionModes.Parameters(request.Preset);
         await AuthorizeAsync(id);
         var session = _sessions[id];
         await session.Gate.WaitAsync();
@@ -339,23 +339,35 @@ public sealed partial class SessionService
         {
             if (session.ControlReason is not null) throw new ApiException(409, "thread_read_only", session.ControlReason);
             await ResumeInsideLockAsync(id, session);
-            var metadata = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)));
-            var goal = await _rpc.CallAsync("thread/goal/get", Json.Object(("threadId", id)));
-            if (session.ActiveTurn is not null || metadata?["thread"]?["status"].String("type") == "active" || goal?["goal"].String("status") == "active")
-                throw new ApiException(409, "thread_busy", "Завершите текущий шаг и приостановите цельперед сменой прав.");
-            var options = await PermissionModes.OptionsAsync(_rpc, session.Project.Path);
-            if (!options.Any(o => o.String("id") == request.Preset && o?["allowed"]?.GetValue<bool>() == true))
-                throw new ApiException(403, "permissions_not_allowed", "Текущая среда или политика управления запрещает эти права.");
-            parameters["threadId"] = id;
-            session.PendingPermissionPreset = request.Preset;
-            session.SettingsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            await _rpc.CallAsync("thread/settings/update", parameters);
-            // Settings arrive after the empty response, including for empty threads
-            // that have no rollout and therefore cannot be resumed yet.
-            try { return await session.SettingsChanged.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
-            catch (TimeoutException) { throw new ApiException(504, "permissions_unconfirmed", "Права отправлены, но помощник пока не подтвердил их. Обновите состояние."); }
+            return await SetPermissionsInsideLockAsync(id, session, request.Preset);
         }
-        finally { session.PendingPermissionPreset = null; session.SettingsChanged = null; session.Gate.Release(); }
+        finally { session.Gate.Release(); }
+    }
+
+    private async Task ApplySharedPermissionsAsync(string id, SessionState session)
+    {
+        if (_sharedPermissions.Preset is { } preset && session.Permissions.String("preset") != preset)
+            await SetPermissionsInsideLockAsync(id, session, preset);
+    }
+
+    private async Task<JsonNode?> SetPermissionsInsideLockAsync(string id, SessionState session, string preset)
+    {
+        var parameters = PermissionModes.Parameters(preset);
+        var metadata = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)));
+        var goal = await _rpc.CallAsync("thread/goal/get", Json.Object(("threadId", id)));
+        if (session.ActiveTurn is not null || metadata?["thread"]?["status"].String("type") == "active" || goal?["goal"].String("status") == "active")
+            throw new ApiException(409, "thread_busy", "Завершите текущий шаг и приостановите цель перед сменой прав.");
+        await PermissionModes.RequireAllowedAsync(_rpc, session.Project.Path, preset);
+        parameters["threadId"] = id;
+        session.PendingPermissionPreset = preset;
+        session.SettingsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await _rpc.CallAsync("thread/settings/update", parameters);
+            try { return await session.SettingsChanged.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (TimeoutException) { throw new ApiException(504, "permissions_unconfirmed", "Помощник пока не подтвердил права. Обновите состояние."); }
+        }
+        finally { session.PendingPermissionPreset = null; session.SettingsChanged = null; }
     }
 
     public async Task<JsonNode?> UnarchiveAsync(string id)
@@ -386,11 +398,11 @@ public sealed partial class SessionService
         return result;
     }
 
-    public Task<JsonNode?> SendAsync(string device, string id, string? expectedTurn, SendMessageRequest request, bool automatic = false)
+    public Task<JsonNode?> SendAsync(string device, string id, string? expectedTurn, SendMessageRequest request, bool automatic = false, bool immediate = false)
     {
         if (request.Text is null || request.Text.Length > 200_000 || (string.IsNullOrWhiteSpace(request.Text) && (request.AttachmentIds?.Length ?? 0) == 0 && (request.References?.Length ?? 0) == 0))
             throw new ApiException(400, "invalid_message", "Введите текст или добавьте вложение. Максимальная длина сообщения — 200 000 символов.");
-        var fingerprint = id + ":" + (automatic ? "auto" : expectedTurn) + ":" + JsonSerializer.Serialize(request, JsonContext.Default.SendMessageRequest);
+        var fingerprint = id + ":" + (immediate ? "immediate" : automatic ? "auto" : expectedTurn) + ":" + JsonSerializer.Serialize(request, JsonContext.Default.SendMessageRequest);
         return _operations.RunAsync(device, request.RequestId, fingerprint, async () =>
         {
             await AuthorizeAsync(id);
@@ -402,17 +414,21 @@ public sealed partial class SessionService
             {
                 await ResumeInsideLockAsync(id, session);
                 if (session.ControlReason is not null) throw new ApiException(409, "thread_read_only", session.ControlReason);
-                // Default follow-ups stay in Codex's durable, withdrawable
-                // queue. Explicit send-now uses turn/steer without interrupting.
+                // Resolve the active turn under its gate. Only the legacy automatic
+                // input route retains the previous queue semantics.
                 if (automatic) expectedTurn = session.ActiveTurn;
                 if (expectedTurn is null && session.ActiveTurn is not null) throw new ApiException(409, "thread_busy", "Задача выполняется. Отправьте уточнение.");
                 if (expectedTurn is not null && expectedTurn != session.ActiveTurn) throw new ApiException(409, "turn_changed", "Шаг завершился или изменился. Черновик сохранён. Проверьте чат перед повторной отправкой.");
                 // Steering an already-running thread must remain available even
                 // when another client has concurrent work in this directory.
-                if (expectedTurn is null) EnsureProjectAvailable(id, session);
+                if (expectedTurn is null)
+                {
+                    EnsureProjectAvailable(id, session);
+                    await ApplySharedPermissionsAsync(id, session);
+                }
                 var input = await _attachments.BuildInputAsync(id, request.Text, request.AttachmentIds ?? []);
                 await _catalog.AddInputsAsync(input, session.Project.Path, request.References ?? []);
-                if (automatic && expectedTurn is not null)
+                if (automatic && !immediate && expectedTurn is not null)
                     return await AddQueuedInputAsync(id, request, input);
                 var parameters = Json.Object(("threadId", id), ("input", input), ("clientUserMessageId", request.RequestId));
                 if (expectedTurn is not null) parameters["expectedTurnId"] = expectedTurn;
@@ -461,7 +477,12 @@ public sealed partial class SessionService
         {
             await ResumeInsideLockAsync(id, session);
             if (session.ControlReason is not null) throw new ApiException(409, "thread_read_only", session.ControlReason);
-            if (request.Status != "paused") EnsureProjectAvailable(id, session);
+            if (request.Status != "paused")
+            {
+                EnsureProjectAvailable(id, session);
+                if (session.ActiveTurn is null && session.Goal.String("status") != "active")
+                    await ApplySharedPermissionsAsync(id, session);
+            }
             var parameters = Json.Object(("threadId", id), ("origin", "user"));
             if (request.Objective is not null) parameters["objective"] = request.Objective;
             if (request.Status is not null) parameters["status"] = request.Status;

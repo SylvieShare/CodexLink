@@ -41,6 +41,7 @@ builder.Services.AddSingleton<ComposerCatalog>();
 builder.Services.AddSingleton<ProjectAppearance>();
 builder.Services.AddSingleton<ProjectCatalog>();
 builder.Services.AddSingleton<Operations>();
+builder.Services.AddSingleton<SharedChatPermissions>();
 builder.Services.AddSingleton<SessionService>();
 builder.Services.AddSingleton<AccountUsage>();
 var app = builder.Build();
@@ -113,14 +114,14 @@ app.MapDelete("/api/auth/session", (HttpContext context) =>
     context.Response.Cookies.Delete(DeviceAuth.CookieName, new CookieOptions { Path = "/" });
     return TypedResults.NoContent();
 });
-app.MapGet("/api/status", async (CodexRpc rpc, CancellationToken ct) =>
+app.MapGet("/api/status", async (CodexRpc rpc, SharedChatPermissions permissions, CancellationToken ct) =>
 {
     JsonNode? account = null;
     if (rpc.Ready) account = await rpc.CallAsync("account/read", Json.Object(("refreshToken", false)), ct);
     return JsonResult(Json.Object(("gateway", "ready"), ("codex", rpc.State), ("codexVersion", rpc.Version),
         ("account", account), ("maxFileBytes", configuration.Value.MaxFileBytes), ("codexTransport", rpc.Ready ? rpc.Shared ? "shared" : "stdio" : null),
         ("onDemandRuntime", true), ("codexError", rpc.StartupError),
-        ("taskNotifications", true), ("queuedMessages", true), ("automaticInput", true), ("threadActions", true), ("threadRename", true)));
+        ("taskNotifications", true), ("queuedMessages", true), ("automaticInput", true), ("immediateInput", true), ("chatPermissions", permissions.Current()), ("threadActions", true), ("threadRename", true)));
 });
 app.MapGet("/api/lan", () => JsonResult(lan is null ? new JsonObject() :
     Json.Object(("url", lan.Url.GetLeftPart(UriPartial.Authority)), ("remoteUrl", lan.Remote?.GetLeftPart(UriPartial.Authority)), ("certificate", Convert.ToBase64String(lan.Certificate.RawData)))));
@@ -204,6 +205,12 @@ app.MapPost("/api/threads/{id}/turns", async (string id, SendMessageRequest requ
     JsonResult(await sessions.SendAsync((string)context.Items["deviceId"]!, id, null, request)));
 app.MapPost("/api/threads/{id}/input", async (string id, SendMessageRequest request, SessionService sessions, HttpContext context) =>
     JsonResult(await sessions.SendAsync((string)context.Items["deviceId"]!, id, null, request, automatic: true)));
+app.MapPost("/api/threads/{id}/input/immediate", async (string id, SendMessageRequest request, SessionService sessions, HttpContext context) =>
+    JsonResult(await sessions.SendAsync((string)context.Items["deviceId"]!, id, null, request, automatic: true, immediate: true)));
+app.MapGet("/api/settings/permissions", async (SharedChatPermissions permissions, CodexRpc rpc, CancellationToken ct) =>
+    JsonResult(await permissions.OptionsAsync(rpc, ct)));
+app.MapPut("/api/settings/permissions", async (SetPermissionsRequest request, SharedChatPermissions permissions, CodexRpc rpc, EventHub events) =>
+    JsonResult(await permissions.SaveAsync(request.Preset, rpc, events)));
 app.MapGet("/api/threads/{id}/queue", async (string id, SessionService sessions, CancellationToken ct) => JsonResult(await sessions.QueueAsync(id, ct)));
 app.MapPost("/api/threads/{id}/queue", async (string id, SendMessageRequest request, SessionService sessions, HttpContext context) =>
     JsonResult(await sessions.EnqueueAsync((string)context.Items["deviceId"]!, id, request)));

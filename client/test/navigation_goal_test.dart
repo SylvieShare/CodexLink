@@ -407,7 +407,11 @@ void main() {
   });
 
   testWidgets('return to an unchanged tail is immediate and manual return hides the button', (t) async {
-    final c = ready(ApiClient(client:MockClient((_) async => response({}))));
+    final interrupts = <String>[];
+    final c = ready(ApiClient(client:MockClient((r) async {
+      if (r.url.path.endsWith('/interrupt')) interrupts.add(r.url.path);
+      return response({});
+    })));
     addTearDown(c.dispose);
     final chat = c.conversation..threadId = 'unchanged';
     chat.items.addAll(List.generate(40, (i) => ConversationItem('u$i','turn',{'type':'agentMessage','text':'Сообщение $i'})));
@@ -418,6 +422,12 @@ void main() {
     final list = find.byKey(const ValueKey('conversation-history'));
     final jump = find.text('К последнему сообщению');
     final scroll = t.widget<CustomScrollView>(list).controller!;
+    final stop = find.byTooltip('Остановить шаг и приостановить цель');
+    expect(find.descendant(of: list, matching: stop), findsOneWidget);
+    await t.tap(stop);
+    await t.pump();
+    expect(interrupts, ['/api/threads/unchanged/turns/turn/interrupt']);
+    expect(t.getCenter(stop).dx, greaterThan(t.getRect(find.text('Выполняет команду')).right));
     expect(find.descendant(of: list, matching: find.text('Выполняет команду')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('composer-region')), matching: find.text('Выполняет команду')), findsNothing);
     final latest = find.byKey(const ValueKey('u39'));

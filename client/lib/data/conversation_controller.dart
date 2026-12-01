@@ -107,7 +107,7 @@ class ConversationController extends ChangeNotifier {
   final Set<String> _answeredQuestionIds = {};
   List<JsonMap> files = [];
   bool queueSupported = false;
-  bool automaticInputSupported = false;
+  bool immediateInputSupported = false;
   List<JsonMap> acceptedSteers = [];
   List<JsonMap> queuedInputs = [];
   JsonMap? pendingQueueAction;
@@ -863,8 +863,8 @@ class ConversationController extends ChangeNotifier {
     };
     final path = queue
         ? '/api/threads/$id/queue'
-        : automaticInputSupported
-        ? '/api/threads/$id/input'
+        : immediateInputSupported
+        ? '/api/threads/$id/input/immediate'
         : activeTurnId == null
         ? '/api/threads/$id/turns'
         : '/api/threads/$id/turns/$activeTurnId/steer';
@@ -1567,7 +1567,7 @@ class ConversationController extends ChangeNotifier {
     _queueRevision++;
     _queueTimer?.cancel();
     queueSupported = false;
-    automaticInputSupported = false;
+    immediateInputSupported = false;
     acceptedSteers = [];
     queuedInputs = [];
     pendingQueueAction = null;

@@ -267,7 +267,7 @@ class AppController extends ChangeNotifier {
   Future<void> _loadSession() async {
     status = asMap(await api.request('GET', '/api/status'));
     conversation.queueSupported = status['queuedMessages'] == true;
-    conversation.automaticInputSupported = status['automaticInput'] == true;
+    conversation.immediateInputSupported = status['immediateInput'] == true;
     final prefs = await SharedPreferences.getInstance();
     completionBadges.attach(prefs, conversation.images.scope);
     collapsedGroups = (prefs.getStringList('collapsed_groups:${api.storageOrigin}') ?? []).toSet();
@@ -805,7 +805,7 @@ class AppController extends ChangeNotifier {
       if (!_currentConnection(generation)) return;
       status = currentStatus;
       conversation.queueSupported = status['queuedMessages'] == true;
-      conversation.automaticInputSupported = status['automaticInput'] == true;
+      conversation.immediateInputSupported = status['immediateInput'] == true;
       unawaited(_configureNotifications());
       if (status['onDemandRuntime'] == true &&
           (status['codex'] == 'idle' || status['codex'] == 'starting')) {
@@ -838,7 +838,11 @@ class AppController extends ChangeNotifier {
   void _dispatch(JsonMap event) {
     final method = event['method'] as String? ?? '';
     final parameters = asMap(event['params']);
-    if (method == 'runtime/stopped') {
+    if (method == 'settings/chatPermissions/updated') {
+      _sharedPermissionRevision++;
+      status = {...status, 'chatPermissions': parameters};
+      notifyListeners();
+    } else if (method == 'runtime/stopped') {
       status['codex'] = 'unavailable';
       connection = ConnectionState.codexUnavailable;
       conversation.runtimeStopped();
@@ -944,8 +948,8 @@ class AppController extends ChangeNotifier {
           if (!_currentConnection(generation)) return;
           status = currentStatus;
           conversation.queueSupported = status['queuedMessages'] == true;
-          conversation.automaticInputSupported =
-              status['automaticInput'] == true;
+          conversation.immediateInputSupported =
+              status['immediateInput'] == true;
           unawaited(_configureNotifications());
           await connectEvents();
         } catch (exception) {
@@ -1077,6 +1081,30 @@ class AppController extends ChangeNotifier {
         unawaited(refreshUsage(force: true));
       }
     }
+  }
+
+  int _sharedPermissionRevision = 0;
+  JsonMap get sharedPermissions => asMap(status['chatPermissions']);
+
+  Future<List<JsonMap>> sharedPermissionOptions() async {
+    final account = _accountGeneration;
+    final revision = _sharedPermissionRevision;
+    final result = asMap(await api.request('GET', '/api/settings/permissions'));
+    if (_disposed || account != _accountGeneration || !authenticated) return [];
+    if (revision == _sharedPermissionRevision) {
+      status = {...status, 'chatPermissions': asMap(result['current'])};
+      notifyListeners();
+    }
+    return asMaps(result['options']);
+  }
+
+  Future<void> saveSharedPermissions(String preset) async {
+    final account = _accountGeneration;
+    final revision = _sharedPermissionRevision;
+    final result = asMap(await api.request('PUT', '/api/settings/permissions', body: {'preset': preset}));
+    if (_disposed || account != _accountGeneration || !authenticated || revision != _sharedPermissionRevision) return;
+    status = {...status, 'chatPermissions': result};
+    notifyListeners();
   }
 
   Future<void> toggleTheme() async {

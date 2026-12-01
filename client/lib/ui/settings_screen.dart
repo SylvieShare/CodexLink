@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/chat_display_preferences.dart';
 import '../data/app_controller.dart';
 import 'gateway_connection_button.dart';
+import 'permission_picker.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -18,6 +19,8 @@ class SettingsScreen extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           children: [
+            PermissionPicker(controller: controller),
+            const Divider(),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
               child: Text(

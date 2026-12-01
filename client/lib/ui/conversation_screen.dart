@@ -25,7 +25,6 @@ import 'composer_commands.dart';
 import 'task_activity.dart';
 import 'usage_panels.dart';
 import 'diff_view.dart';
-import 'permission_picker.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
@@ -703,7 +702,11 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
       padding: EdgeInsets.only(bottom: composerInset),
       child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
-        child: TaskActivity(controller: controller),
+        child: TaskActivity(
+          controller: controller,
+          onStop: widget.appController.usable && controller.canControl
+              ? () => _perform(controller.stop) : null,
+        ),
       )),
     );
     Widget rowAt(int index) => Column(
@@ -1328,15 +1331,6 @@ class _ComposerState extends State<Composer> {
             ),
           ),
           Expanded(child: _modelPicker(context)),
-          Flexible(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: PermissionPicker(
-                controller: controller,
-                onError: widget.appController.reportError,
-              ),
-            ),
-          ),
         ],
       );
       final attachment = IconButton(
@@ -1383,31 +1377,6 @@ class _ComposerState extends State<Composer> {
           icon: const Icon(Icons.flag_outlined, size: 21),
           selectedIcon: const Icon(Icons.flag_rounded, size: 21),
         ),
-        if (controller.activeTurnId != null)
-          IconButton(
-            tooltip: 'Остановить шаг и приостановить цель',
-            onPressed: () async {
-              try {
-                await controller.stop();
-              } catch (error) {
-                widget.appController.reportError(error);
-              }
-            },
-            icon: const Icon(Icons.stop_circle_outlined),
-          ),
-        if (controller.activeTurnId != null &&
-            controller.queueSupported &&
-            !controller.goalMode)
-          IconButton(
-            tooltip: 'Отправить после текущего шага',
-            onPressed:
-                widget.appController.usable &&
-                    controller.canSend &&
-                    _commandQuery.isEmpty
-                ? () => controller.send(queue: true)
-                : null,
-            icon: const Icon(Icons.playlist_add_rounded, size: 21),
-          ),
         FilledButton.icon(
           onPressed:
               widget.appController.usable &&
@@ -1433,7 +1402,7 @@ class _ComposerState extends State<Composer> {
       ];
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       final minWidth =
-          (controller.activeTurnId == null ? 520 : 610) *
+          520 *
           scale.clamp(1, double.infinity);
       if (box.maxWidth >= minWidth) {
         return Row(

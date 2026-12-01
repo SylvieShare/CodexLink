@@ -73,6 +73,7 @@ public sealed partial class SessionService
                 if (send && session.ActiveTurn is null)
                 {
                     EnsureProjectAvailable(id, session);
+                    await ApplySharedPermissionsAsync(id, session);
                     await _rpc.CallAsync("thread/queue/start", Json.Object(("threadId", id), ("queuedSubmissionId", queuedId)));
                     return Json.Object(("state", "sent"));
                 }

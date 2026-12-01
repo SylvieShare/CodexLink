@@ -122,13 +122,6 @@ class QueuedInputBar extends StatelessWidget {
             ]
           : [
               IconButton(
-                tooltip: controller.activeTurnId == null ? 'Отправить сейчас' : 'Уточнить сейчас',
-                onPressed: enabled
-                    ? () => controller.actOnQueuedInput(input, sendNow: true)
-                    : null,
-                icon: const Icon(Icons.send_outlined, size: 18),
-              ),
-              IconButton(
                 tooltip: 'Отозвать',
                 onPressed: enabled
                     ? () => controller.actOnQueuedInput(input, sendNow: false)
