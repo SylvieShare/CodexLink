@@ -28,16 +28,16 @@ class FileDiff {
   int get deletions =>
       lines.where((line) => line.kind == DiffLineKind.deletion).length;
   String get label => previousPath != null
-      ? '重命名'
+      ? 'Переименование'
       : switch (kind) {
-          'add' => '新增',
-          'delete' => '删除',
-          _ => '修改',
+          'add' => 'Добавление',
+          'delete' => 'Удаление',
+          _ => 'Изменение',
         };
 
   factory FileDiff.fromChange(JsonMap change) {
     final kind = asMap(change['kind']);
-    final source = change['path'] as String? ?? '未知文件';
+    final source = change['path'] as String? ?? 'Неизвестный файл';
     final moved = kind['move_path'] as String?;
     return FileDiff(
       path: moved ?? source,
@@ -178,7 +178,7 @@ List<FileDiff> parseUnifiedDiff(String diff) {
             kind = 'delete';
           }
         }
-        var fallback = '文件变更';
+        var fallback = 'Изменения файлов';
         final header = lines.firstWhere(
           (s) => s.startsWith('diff --git '),
           orElse: () => '',
@@ -213,7 +213,7 @@ List<FileDiff> combineFileChanges(Iterable<JsonMap> changes) {
                 previousPath: steps.last.previousPath,
                 operations: steps.length,
                 diff: steps.indexed
-                    .map((entry) => '变更记录 ${entry.$1 + 1}\n${entry.$2.diff}')
+                    .map((entry) => 'История изменений ${entry.$1 + 1}\n${entry.$2.diff}')
                     .join('\n\n'),
               ),
       )

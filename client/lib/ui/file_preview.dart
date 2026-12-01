@@ -101,7 +101,7 @@ class _FileDialogState extends State<_FileDialog> {
                   ),
                 ),
                 IconButton(
-                  tooltip: '下载文件',
+                  tooltip: 'Скачать файл',
                   icon: const Icon(Icons.download_outlined),
                   onPressed: () async {
                     try {
@@ -116,7 +116,7 @@ class _FileDialogState extends State<_FileDialog> {
                   },
                 ),
                 IconButton(
-                  tooltip: '关闭预览',
+                  tooltip: 'Закрыть просмотр',
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.pop(context),
                 ),
@@ -158,7 +158,7 @@ class _FileDialogState extends State<_FileDialog> {
                       ),
                     );
                   }
-                  return const Center(child: Text('此类型支持下载后打开。'));
+                  return const Center(child: Text('Скачайте файл, чтобы открыть его.'));
                 },
               ),
             ),
@@ -182,7 +182,7 @@ class MediaPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uri = controller.api.uri('/api/media/${media['id']}');
-    final name = media['name'] as String? ?? '图片';
+    final name = media['name'] as String? ?? 'Изображение';
     return InkWell(
       onTap: () => showFilePreview(
         context,
@@ -218,7 +218,7 @@ class MediaPreview extends StatelessWidget {
                 cacheWidth: 960,
                 errorBuilder: (_, _, _) => const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Text('图片预览不可用，点击查看详情。'),
+                  child: Text('Предпросмотр недоступен. Нажмите для подробностей.'),
                 ),
                 loadingBuilder: (_, child, progress) => progress == null
                     ? child
@@ -238,8 +238,8 @@ class MediaPreview extends StatelessWidget {
                   Expanded(
                     child: Text(
                       media['contentType'] == 'image/svg+xml'
-                          ? '打开 SVG 动画'
-                          : '查看图片',
+                          ? 'Открыть анимацию'
+                          : 'Открыть изображение',
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
@@ -270,12 +270,12 @@ class ConversationImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final local = ['', 'file', 'sandbox'].contains(source.scheme);
     if (!local && !['https', 'http'].contains(source.scheme)) {
-      return const Text('不支持此图片地址。');
+      return const Text('Этот адрес изображения не поддерживается.');
     }
     final uri = local
         ? workspaceFileUri(controller, Uri.decodeFull(source.toString()))
         : source;
-    if (_tapToLoadImages) {
+    if (!local || _tapToLoadImages) {
       return TextButton.icon(
         icon: const Icon(Icons.image_outlined),
         label: Text(name),
@@ -320,7 +320,7 @@ class ConversationImage extends StatelessWidget {
                 children: [
                   Icon(Icons.animation),
                   SizedBox(width: 8),
-                  Text('打开 SVG 动画'),
+                  Text('Открыть анимацию'),
                 ],
               ),
             )
@@ -330,7 +330,7 @@ class ConversationImage extends StatelessWidget {
               height: 260,
               fit: BoxFit.contain,
               cacheWidth: 960,
-              errorBuilder: (_, _, _) => Text('$name · 无法加载，点击查看详情'),
+              errorBuilder: (_, _, _) => Text('$name · не загружено. Нажмите для подробностей'),
             ),
     );
   }
@@ -375,7 +375,7 @@ class AttachmentPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: '预览 $name',
+    message: 'Просмотр $name',
     child: InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => showDialog<void>(
@@ -396,7 +396,7 @@ class AttachmentPreview extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: '关闭预览',
+                      tooltip: 'Закрыть просмотр',
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close),
                     ),

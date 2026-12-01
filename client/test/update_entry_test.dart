@@ -72,16 +72,16 @@ void main() {
     api.sockets.last.event('stream/ready');
     await t.pumpAndSettle();
     expect(releaseCalls, 1);
-    expect(find.text('App、服务端有新版本 v0.2.0'), findsOneWidget);
-    await t.tap(find.byTooltip('更多会话操作'));
+    expect(find.text('Доступно обновление 0.2.0 · Приложение, Шлюз'), findsOneWidget);
+    await t.tap(find.byTooltip('Действия с чатами'));
     await t.pumpAndSettle();
-    await t.tap(find.text('检查更新 · 有新版本'));
+    await t.tap(find.text('Проверить обновления · доступно обновление'));
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('当前版本：0.1.8'), findsOneWidget);
-    expect(find.text('当前版本：0.1.9'), findsOneWidget);
+    expect(find.text('Установлено: 0.1.8'), findsOneWidget);
+    expect(find.text('Установлено: 0.1.9'), findsOneWidget);
     expect(releaseCalls, 2);
-    await t.tap(find.text('关闭'));
+    await t.tap(find.text('Закрыть'));
     await t.pumpAndSettle();
     c.background();
     now = now.add(const Duration(hours: 5));
@@ -130,14 +130,14 @@ void main() {
         ),
       ),
     );
-    await t.ensureVisible(find.text('检查更新'));
-    await t.tap(find.text('检查更新'));
+    await t.ensureVisible(find.text('Проверить обновления'));
+    await t.tap(find.text('Проверить обновления'));
     await t.pumpAndSettle();
     expect(calls, 1);
-    expect(find.text('已是最新版本'), findsNWidgets(2));
-    expect(find.text('下载 App'), findsNothing);
-    expect(find.text('下载服务端'), findsNothing);
-    await t.tap(find.text('关闭'));
+    expect(find.text('Установлена последняя версия'), findsNWidgets(2));
+    expect(find.text('Скачать приложение'), findsNothing);
+    expect(find.text('Скачать шлюз'), findsNothing);
+    await t.tap(find.text('Закрыть'));
     await t.pumpAndSettle();
     t.view.physicalSize = const Size(1200, 800);
     t.view.devicePixelRatio = 1;
@@ -150,7 +150,7 @@ void main() {
         home: HomeScreen(key: const ValueKey('desktop'), controller: c),
       ),
     );
-    await t.tap(find.byTooltip('检查更新'));
+    await t.tap(find.byTooltip('Проверить обновления'));
     await t.pumpAndSettle();
     expect(calls, 2);
     expect(find.byType(AlertDialog), findsOneWidget);

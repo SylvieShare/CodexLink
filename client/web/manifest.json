@@ -1,11 +1,12 @@
 {
     "name": "CodexLink",
+    "lang": "ru",
     "short_name": "CodexLink",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Your Codex workspace, wherever you are.",
+    "description": "Чаты компьютера на телефоне.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

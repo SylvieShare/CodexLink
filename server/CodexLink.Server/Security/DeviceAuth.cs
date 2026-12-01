@@ -30,12 +30,12 @@ public sealed class DeviceAuth(Configuration configuration)
         if (origin.Length == 0)
         {
             if (!bearer && (isWrite || context.WebSockets.IsWebSocketRequest))
-                throw new ApiException(403, "origin_required", "浏览器请求缺少来源信息。");
+                throw new ApiException(403, "origin_required", "В запросе браузера не указан источник.");
             return;
         }
         var allowed = configuration.Value.PublicOrigin ?? $"{context.Request.Scheme}://{context.Request.Host}";
         if (!string.Equals(origin.TrimEnd('/'), allowed.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            throw new ApiException(403, "origin_rejected", "请求来源与服务配置不匹配。");
+            throw new ApiException(403, "origin_rejected", "Источник запроса отличается от разрешённого адреса.");
     }
 
     public void CheckLoginRate(HttpContext context)
@@ -45,9 +45,9 @@ public sealed class DeviceAuth(Configuration configuration)
         lock (_gate)
         {
             foreach (var old in _loginAttempts.Where(x => now - x.Value.Start > TimeSpan.FromMinutes(1)).Select(x => x.Key).ToArray()) _loginAttempts.Remove(old);
-            if (_loginAttempts.Count >= 1024 && !_loginAttempts.ContainsKey(key)) throw new ApiException(429, "login_rate_limit", "请稍后再试。");
+            if (_loginAttempts.Count >= 1024 && !_loginAttempts.ContainsKey(key)) throw new ApiException(429, "login_rate_limit", "Повторите попытку позже.");
             var attempt = _loginAttempts.GetValueOrDefault(key, (0, now));
-            if (attempt.Item1 >= 10) throw new ApiException(429, "login_rate_limit", "登录尝试过于频繁，请一分钟后重试。");
+            if (attempt.Item1 >= 10) throw new ApiException(429, "login_rate_limit", "Слишком много попыток входа. Повторите через минуту.");
             _loginAttempts[key] = (attempt.Item1 + 1, attempt.Item2);
         }
     }

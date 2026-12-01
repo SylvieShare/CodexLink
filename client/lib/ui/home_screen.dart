@@ -59,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
           content: Text(message),
           duration: const Duration(seconds: 8),
           showCloseIcon: true,
-          action: SnackBarAction(label: '查看', onPressed: _showUpdates),
+          action: SnackBarAction(label: 'Посмотреть', onPressed: _showUpdates),
         ),
       );
     });
@@ -299,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: controller.dark ? '浅色模式' : '深色模式',
+                    tooltip: controller.dark ? 'Светлая тема' : 'Тёмная тема',
                     onPressed: controller.toggleTheme,
                     icon: Icon(
                       controller.dark
@@ -319,7 +319,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? null
                       : _create,
                   icon: const Icon(Icons.add_rounded),
-                  label: const Text('新建会话'),
+                  label: const Text('Создать чат'),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
@@ -336,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? null
                       : () => _create(goal: true),
                   icon: const Icon(Icons.flag_outlined),
-                  label: const Text('新建 Goal'),
+                  label: const Text('Новая цель'),
                 ),
               ),
             ),
@@ -348,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 initialValue: controller.projectId ?? '',
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: '会话范围',
+                  labelText: 'Область поиска',
                   prefixIcon: Icon(Icons.folder_outlined),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 12,
@@ -356,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 items: [
-                  const DropdownMenuItem(value: '', child: Text('全部本机会话')),
+                  const DropdownMenuItem(value: '', child: Text('Все чаты компьютера')),
                   ...controller.projects.map(
                     (p) => DropdownMenuItem(
                       value: p['id'] as String,
@@ -377,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: TextField(
                 controller: _search,
                 decoration: const InputDecoration(
-                  hintText: '搜索会话标题',
+                  hintText: 'Поиск по названию',
                   prefixIcon: Icon(Icons.search_rounded),
                   isDense: true,
                 ),
@@ -398,17 +398,20 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(22, 18, 10, 2),
               child: Row(
                 children: [
-                  Text(
-                    controller.archivedThreads ? '已归档会话' : '本机会话',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurfaceVariant,
+                  Expanded(
+                    child: Text(
+                      controller.archivedThreads ? 'Архив чатов' : 'Чаты компьютера',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   IconButton(
-                    tooltip: controller.archivedThreads ? '查看未归档会话' : '查看已归档会话',
+                    tooltip: controller.archivedThreads ? 'Активные чаты' : 'Открыть архив',
                     onPressed: () => _perform(
                       () => controller.showArchivedThreads(
                         !controller.archivedThreads,
@@ -422,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: '刷新会话',
+                    tooltip: 'Обновить список',
                     onPressed: () => _perform(controller.loadThreads),
                     icon: const Icon(Icons.refresh_rounded, size: 19),
                   ),
@@ -448,11 +451,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               padding: const EdgeInsets.all(24),
                               child: Text(
                                 controller.startingRuntime
-                                    ? '正在启动共享 Codex…'
+                                    ? 'Запуск службы на компьютере…'
                                     : controller.loadingThreads
-                                    ? '正在读取本机会话…'
+                                    ? 'Чтение чатов компьютера…'
                                     : controller.threadListError ??
-                                          '没有匹配的会话\n可切换范围或清除搜索条件',
+                                          'Чаты не найдены\nИзмените область поиска или сбросьте запрос',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
@@ -478,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               onPressed: () =>
                                   controller.loadThreads(more: true),
                               icon: const Icon(Icons.refresh),
-                              label: const Text('加载失败，重试'),
+                              label: const Text('Не удалось загрузить. Повторить'),
                             );
                           }
                           return Padding(
@@ -561,7 +564,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Flexible(child: ConnectionIndicator(controller: controller)),
                   const Spacer(),
                   IconButton(
-                    tooltip: '检查更新',
+                    tooltip: 'Проверить обновления',
                     onPressed: _showUpdates,
                     icon: Badge(
                       isLabelVisible: controller.updates.hasUpdate,
@@ -572,7 +575,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: '任务通知',
+                    tooltip: 'Уведомления о задачах',
                     onPressed: () => showTaskNotificationSettings(
                       context,
                       controller.notifications,
@@ -580,7 +583,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: const Icon(Icons.notifications_outlined, size: 18),
                   ),
                   IconButton(
-                    tooltip: '退出连接',
+                    tooltip: 'Отключиться',
                     onPressed: () => _perform(controller.logout),
                     icon: const Icon(Icons.logout_rounded, size: 18),
                   ),
@@ -597,7 +600,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final project = controller.projects
         .where((p) => p['id'] == controller.projectId)
         .firstOrNull;
-    final scope = project?['name'] as String? ?? '全部本机会话';
+    final scope = project?['name'] as String? ?? 'Все чаты компьютера';
     return Column(
       children: [
         Padding(
@@ -606,7 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: Text(
-                  controller.archivedThreads ? '已归档会话' : 'CodexLink',
+                  controller.archivedThreads ? 'Архив чатов' : 'CodexLink',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -616,14 +619,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               IconButton.filledTonal(
-                tooltip: '新建会话',
+                tooltip: 'Создать чат',
                 onPressed: controller.busy || !controller.usable
                     ? null
                     : _create,
                 icon: const Icon(Icons.add_rounded),
               ),
               PopupMenuButton<String>(
-                tooltip: '更多会话操作',
+                tooltip: 'Действия с чатами',
                 onSelected: (value) {
                   switch (value) {
                     case 'goal':
@@ -653,28 +656,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   PopupMenuItem(
                     value: 'goal',
                     enabled: !controller.busy && controller.usable,
-                    child: const Text('新建 Goal'),
+                    child: const Text('Новая цель'),
                   ),
                   PopupMenuItem(
                     value: 'archive',
                     child: Text(
-                      controller.archivedThreads ? '查看未归档会话' : '查看已归档会话',
+                      controller.archivedThreads ? 'Активные чаты' : 'Открыть архив',
                     ),
                   ),
-                  const PopupMenuItem(value: 'refresh', child: Text('刷新会话')),
+                  const PopupMenuItem(value: 'refresh', child: Text('Обновить список')),
                   PopupMenuItem(
                     value: 'theme',
-                    child: Text(controller.dark ? '浅色模式' : '深色模式'),
+                    child: Text(controller.dark ? 'Светлая тема' : 'Тёмная тема'),
                   ),
                   const PopupMenuItem(
                     value: 'notifications',
-                    child: Text('任务通知'),
+                    child: Text('Уведомления о задачах'),
                   ),
-                  const PopupMenuItem(value: 'logout', child: Text('退出连接')),
+                  const PopupMenuItem(value: 'logout', child: Text('Отключиться')),
                   PopupMenuItem(
                     value: 'updates',
                     child: Text(
-                      controller.updates.hasUpdate ? '检查更新 · 有新版本' : '检查更新',
+                      controller.updates.hasUpdate ? 'Проверить обновления · доступно обновление' : 'Проверить обновления',
                     ),
                   ),
                 ],
@@ -690,7 +693,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: TextField(
                   controller: _search,
                   decoration: InputDecoration(
-                    hintText: project == null ? '搜索会话标题' : '搜索 · $scope',
+                    hintText: project == null ? 'Поиск по названию' : 'Поиск · $scope',
                     prefixIcon: const Icon(Icons.search_rounded),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
@@ -712,7 +715,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: '会话范围：$scope',
+                tooltip: 'Показать: $scope',
                 initialValue: controller.projectId ?? '',
                 icon: Badge(
                   isLabelVisible: controller.projectId != null,
@@ -725,7 +728,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   CheckedPopupMenuItem(
                     value: '',
                     checked: controller.projectId == null,
-                    child: const Text('全部本机会话'),
+                    child: const Text('Все чаты компьютера'),
                   ),
                   ...controller.projects.map(
                     (p) => CheckedPopupMenuItem<String>(
@@ -752,11 +755,17 @@ class _HomeScreenState extends State<HomeScreen> {
     child: Row(
       children: [
         Expanded(child: ConnectionIndicator(controller: controller)),
-        TextButton.icon(
-          onPressed: () => showAccountPanel(context, controller),
-          icon: const Icon(Icons.account_circle_outlined, size: 20),
-          label: const Text('账号与用量'),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => showAccountPanel(context, controller),
+              icon: const Icon(Icons.account_circle_outlined, size: 20),
+              label: const Text('Аккаунт и расход', maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            ),
+          ),
         ),
       ],
     ),
@@ -782,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    account['email'] as String? ?? '本机 Codex 账号',
+                    account['email'] as String? ?? 'Аккаунт на компьютере',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -799,13 +808,13 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Expanded(
                   child: _smallStat(
-                    '今日 Token',
+                    'Токены за сегодня',
                     compactNumber(today?['tokens'] as num?),
                   ),
                 ),
                 Expanded(
                   child: _smallStat(
-                    '累计 Token',
+                    'Всего токенов',
                     compactNumber(summary['lifetimeTokens'] as num?),
                   ),
                 ),
@@ -829,10 +838,10 @@ class _HomeScreenState extends State<HomeScreen> {
     ],
   );
   String _time(dynamic seconds) {
-    if (seconds is! num) return '尚未开始';
+    if (seconds is! num) return 'Работа ещё не началась';
     final date = DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000)
         .toLocal();
-    return '${date.month}月${date.day}日 · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    return '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -924,7 +933,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   ),
                   const SizedBox(height: 30),
                   const Text(
-                    '工作，随时接续。',
+                    'Подключение к компьютеру',
                     style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
@@ -933,7 +942,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '连接你的电脑，让 Codex 的任务和进度\n随时出现在手边。',
+                    'Откройте чаты компьютера и продолжайте работу с телефона.',
                     style: TextStyle(
                       color: colors.onSurfaceVariant,
                       fontSize: 16,
@@ -947,7 +956,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     keyboardType: TextInputType.url,
                     autocorrect: false,
                     decoration: const InputDecoration(
-                      labelText: '服务地址',
+                      labelText: 'Адрес шлюза',
                       prefixIcon: Icon(Icons.dns_outlined),
                     ),
                   ),
@@ -962,10 +971,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                       _token.text.trim(),
                     ),
                     decoration: InputDecoration(
-                      labelText: '设备访问密钥',
+                      labelText: 'Ключ доступа',
                       prefixIcon: const Icon(Icons.key_rounded),
                       suffixIcon: IconButton(
-                        tooltip: _visible ? '隐藏密钥' : '显示密钥',
+                        tooltip: _visible ? 'Скрыть ключ' : 'Показать ключ',
                         onPressed: () => setState(() => _visible = !_visible),
                         icon: Icon(
                           _visible
@@ -994,7 +1003,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('连接 CodexLink'),
+                          : const Text('Подключиться'),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -1002,10 +1011,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     onPressed: () =>
                         showUpdateDialog(context, widget.controller.updates),
                     icon: const Icon(Icons.system_update_alt_rounded),
-                    label: const Text('检查更新'),
+                    label: const Text('Проверить обновления'),
                   ),
                   Text(
-                    '使用主机生成的设备访问密钥。远程连接请使用 HTTPS 地址。',
+                    'Введите ключ доступа, созданный на компьютере.',
                     style: TextStyle(
                       fontSize: 12,
                       color: colors.onSurfaceVariant,

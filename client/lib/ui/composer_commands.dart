@@ -5,11 +5,27 @@ import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../data/conversation_controller.dart';
 
+String _connectionLabel(Object? value) => switch (value) {
+  'connected' || 'ready' => 'Подключён',
+  'connecting' || 'starting' => 'Подключение',
+  'failed' || 'errored' => 'Ошибка подключения',
+  'disconnected' || 'stopped' => 'Отключён',
+  _ => 'Состояние неизвестно',
+};
+
+String _authLabel(Object? value) => switch (value) {
+  'unsupported' => 'Без авторизации',
+  'notLoggedIn' => 'Требуется вход',
+  'bearerToken' => 'Вход по ключу',
+  'oAuth' || 'oauth' => 'Вход через аккаунт',
+  _ => 'Способ входа неизвестен',
+};
+
 const composerCommands = <(String, String, IconData)>[
-  ('/skills', '选择此工作区可用的技能', Icons.auto_awesome_outlined),
-  ('@', '搜索并引用工作区文件', Icons.alternate_email),
-  ('/mcp', '查看 MCP 连接、工具和资源', Icons.extension_outlined),
-  ('/goal', '切换目标模式，发送输入内容后执行', Icons.flag_outlined),
+  ('/skills', 'Выбрать навык для проекта', Icons.auto_awesome_outlined),
+  ('@', 'Найти файл проекта и добавить ссылку', Icons.alternate_email),
+  ('/mcp', 'Показать подключённые инструменты и ресурсы', Icons.extension_outlined),
+  ('/goal', 'Включить режим цели. Работа начнётся после отправки', Icons.flag_outlined),
 ];
 
 class CommandPalette extends StatelessWidget {
@@ -52,8 +68,8 @@ class CommandPalette extends StatelessWidget {
             if (matches.isEmpty)
               const ListTile(
                 dense: true,
-                title: Text('没有匹配的指令'),
-                subtitle: Text('可用：/skills、@文件、/mcp、/goal'),
+                title: Text('Нет подходящих команд'),
+                subtitle: Text('Доступны: /skills, @файл, /mcp, /goal'),
               ),
           ],
         ),
@@ -129,7 +145,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
               .toList()
         : _entries;
     return AlertDialog(
-      title: Text(widget.skill ? '选择技能' : '引用工作区文件'),
+      title: Text(widget.skill ? 'Выбрать навык' : 'Ссылка на файл проекта'),
       content: SizedBox(
         width: 620,
         height: 420,
@@ -139,7 +155,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
               controller: _search,
               autofocus: true,
               decoration: InputDecoration(
-                hintText: widget.skill ? '搜索名称或描述' : '文件名或路径',
+                hintText: widget.skill ? 'Название или описание' : 'Имя или путь файла',
                 prefixIcon: const Icon(Icons.search),
               ),
               onChanged: (_) {
@@ -159,7 +175,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
               ),
             Expanded(
               child: entries.isEmpty && !_loading
-                  ? const Center(child: Text('没有匹配的结果'))
+                  ? const Center(child: Text('Ничего не найдено'))
                   : ListView.builder(
                       itemCount: entries.length,
                       itemBuilder: (context, index) {
@@ -180,7 +196,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                           title: Text(name),
                           subtitle: Text(
                             widget.skill
-                                ? '${enabled ? '' : '已禁用 · '}${entry['description'] ?? ''}'
+                                ? '${enabled ? '' : 'Отключено · '}${entry['description'] ?? ''}'
                                 : entry['path'] as String? ?? '',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -208,11 +224,11 @@ class _ReferencePickerState extends State<_ReferencePicker> {
       actions: [
         TextButton(
           onPressed: () => _load(refresh: true),
-          child: const Text('刷新'),
+          child: const Text('Обновить'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
+          child: const Text('Отмена'),
         ),
       ],
     );
@@ -273,14 +289,14 @@ class _McpCatalogState extends State<_McpCatalog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('MCP 工具与资源'),
+    title: const Text('Подключённые инструменты и ресурсы'),
     content: SizedBox(
       width: 680,
       height: 460,
       child: Column(
         children: [
           const Text(
-            '来自当前会话的实际 MCP 配置。工具由 Codex 按任务调用，权限和审批沿用当前会话。',
+            'Помощник использует эти инструменты с правами текущего чата.',
             style: TextStyle(fontSize: 12),
           ),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -289,12 +305,12 @@ class _McpCatalogState extends State<_McpCatalog> {
             child: ListView(
               children: [
                 if (!_loading && _servers.isEmpty && _error == null)
-                  const ListTile(title: Text('没有可用的 MCP 服务')),
+                  const ListTile(title: Text('Нет подключённых серверов инструментов')),
                 for (final server in _servers)
                   ExpansionTile(
-                    title: Text(server['name'] as String? ?? 'MCP'),
+                    title: Text(server['name'] as String? ?? 'Сервер инструментов'),
                     subtitle: Text(
-                      '${server['runtimeStatus'] ?? '状态未知'} · ${server['authStatus'] ?? '认证未知'} · ${asMap(server['tools']).length} 个工具',
+                      '${_connectionLabel(server['runtimeStatus'])} · ${_authLabel(server['authStatus'])} · ${asMap(server['tools']).length} инстр.',
                     ),
                     children: [
                       if (server['toolsError'] != null)
@@ -313,7 +329,7 @@ class _McpCatalogState extends State<_McpCatalog> {
                               padding: const EdgeInsets.all(12),
                               child: SelectableText(
                                 asMap(tool.value)['description'] as String? ??
-                                    '无说明',
+                                    'Без описания',
                               ),
                             ),
                           ],
@@ -325,7 +341,7 @@ class _McpCatalogState extends State<_McpCatalog> {
                         ListTile(
                           dense: true,
                           leading: const Icon(Icons.folder_outlined),
-                          title: Text(resource['name'] as String? ?? '资源'),
+                          title: Text(resource['name'] as String? ?? 'Ресурсы'),
                           subtitle: Text(
                             (resource['uri'] ?? resource['uriTemplate'] ?? '')
                                 .toString(),
@@ -336,7 +352,7 @@ class _McpCatalogState extends State<_McpCatalog> {
                 if (_cursor != null)
                   TextButton(
                     onPressed: _loading ? null : () => _load(more: true),
-                    child: const Text('加载更多服务'),
+                    child: const Text('Ещё серверы'),
                   ),
               ],
             ),
@@ -345,10 +361,10 @@ class _McpCatalogState extends State<_McpCatalog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: _loading ? null : _load, child: const Text('刷新')),
+      TextButton(onPressed: _loading ? null : _load, child: const Text('Обновить')),
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('关闭'),
+        child: const Text('Закрыть'),
       ),
     ],
   );

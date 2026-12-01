@@ -29,7 +29,7 @@ void main() {
     final first = c.ensureRuntime();
     final second = c.ensureRuntime();
     expect(c.startingRuntime, isTrue);
-    expect(c.connectionLabel, '正在启动 Codex');
+    expect(c.connectionLabel, 'Запуск помощника');
     final firstCheck = expectLater(first, throwsA(isA<ApiError>()));
     final secondCheck = expectLater(second, throwsA(isA<ApiError>()));
     start.complete(http.Response('{"detail":"CLI unavailable"}', 503));

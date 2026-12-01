@@ -61,7 +61,7 @@ public sealed class AccountUsage
                 var account = await _rpc.CallAsync("account/read", Json.Object(("refreshToken", false)), cancellationToken);
                 lock (_state)
                 {
-                    if (version != _accountVersion) throw new ApiException(409, "account_changed", "账号已改变，请刷新用量。");
+                    if (version != _accountVersion) throw new ApiException(409, "account_changed", "Аккаунт изменился. Обновите статистику.");
                     if (Json.Compact(account ?? new JsonObject()) != Json.Compact(_account ?? new JsonObject()))
                     { _tokens = null; _limits = null; _tokensAt = null; _limitsAt = null; }
                     _account = account.Copy();
@@ -74,7 +74,7 @@ public sealed class AccountUsage
                 catch (ApiException exception) { limitsError = exception.Message; }
                 lock (_state)
                 {
-                    if (version != _accountVersion) throw new ApiException(409, "account_changed", "账号已改变，请刷新用量。");
+                    if (version != _accountVersion) throw new ApiException(409, "account_changed", "Аккаунт изменился. Обновите статистику.");
                     _tokensError = tokensError;
                     if (tokensError is null) { _tokens = tokens; _tokensAt = DateTimeOffset.UtcNow; }
                     if (limitsVersion == _limitsVersion)

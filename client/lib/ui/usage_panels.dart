@@ -52,32 +52,32 @@ class AccountPanel extends StatelessWidget {
           children: [
             const Expanded(
               child: Text(
-                '账号用量',
+                'Расход аккаунта',
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
-              tooltip: '刷新用量',
+              tooltip: 'Обновить статистику',
               onPressed: () => controller.refreshUsage(force: true),
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
         Text(
-          account['email'] as String? ?? '本机当前 Codex 账号',
+          account['email'] as String? ?? 'Аккаунт на компьютере',
           style: TextStyle(color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 22),
         Row(
           children: [
             Expanded(
-              child: _stat(context, '今日 Token', today?['tokens'] as num?),
+              child: _stat(context, 'Токены за сегодня', today?['tokens'] as num?),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _stat(
                 context,
-                '累计 Token',
+                'Всего токенов',
                 summary['lifetimeTokens'] as num?,
               ),
             ),
@@ -85,26 +85,26 @@ class AccountPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          '统计日期 ${value['today'] ?? '待更新'} · ${value['timeZone'] ?? ''}\n官方日统计可能延迟；官方日界线时区未公开。',
+          'Дата статистики ${value['today'] ?? 'ожидание данных'} · ${value['timeZone'] ?? ''}\nДневные данные могут запаздывать. Часовой пояс расчёта не указан.',
           style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
         ),
         if (value['tokensError'] != null || value['error'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Token 统计暂不可用：${value['tokensError'] ?? value['error']}',
+              'Расход токенов недоступен: ${value['tokensError'] ?? value['error']}',
               style: TextStyle(fontSize: 12, color: colors.error),
             ),
           ),
         const SizedBox(height: 26),
         const Text(
-          '使用额度',
+          'Лимиты использования',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         if (value['limitsError'] != null)
           Text(
-            '额度更新失败，已有数值为上次读取结果。',
+            'Не удалось обновить лимиты. Показаны последние данные.',
             style: TextStyle(fontSize: 12, color: colors.error),
           ),
         for (final (id, bucket) in buckets) ...[
@@ -129,17 +129,17 @@ class AccountPanel extends StatelessWidget {
           ),
         ))
           Text(
-            value['limitsError'] == null ? '当前账号未提供可显示的额度窗口。' : '额度暂时无法读取。',
+            value['limitsError'] == null ? 'Нет доступных данных о лимитах аккаунта.' : 'Данные о лимитах недоступны.',
             style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
           ),
         const SizedBox(height: 16),
         Text(
-          'Token 更新：${_date(value['tokensUpdatedAt'])}\n额度更新：${_date(value['limitsUpdatedAt'])}',
+          'Расход обновлён: ${_date(value['tokensUpdatedAt'])}\nЛимиты обновлены: ${_date(value['limitsUpdatedAt'])}',
           style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
         Text(
-          '累计值来自 Codex 官方账号统计，包含其他客户端的使用；不等同于当前会话消耗。',
+          'Общий расход аккаунта включает работу во всех клиентах.',
           style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
         ),
       ],
@@ -161,14 +161,14 @@ class AccountPanel extends StatelessWidget {
           compactNumber(count),
           style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
         ),
-        Text(count?.toString() ?? '待更新', style: const TextStyle(fontSize: 11)),
+        Text(count?.toString() ?? 'ожидание данных', style: const TextStyle(fontSize: 11)),
       ],
     ),
   );
   String _date(dynamic value) {
     final date = value is String ? DateTime.tryParse(value)?.toLocal() : null;
     return date == null
-        ? '待更新'
+        ? 'ожидание данных'
         : '${date.month}/${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 }
@@ -191,12 +191,12 @@ class QuotaRow extends StatelessWidget {
             children: [
               Text(
                 window['windowDurationMins'] == 300
-                    ? '5 小时额度'
-                    : 'Weekly · 每周额度',
+                    ? '5 часов'
+                    : 'Недельный лимит',
               ),
               const Spacer(),
               Text(
-                used == null ? '待更新' : '已用 $used%',
+                used == null ? 'ожидание данных' : 'Использовано $used%',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ],
@@ -213,7 +213,7 @@ class QuotaRow extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '重置于 ${date.month}/${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}（设备时间）',
+                  'Сброс ${date.month}/${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}(время устройства)',
                   style: TextStyle(
                     fontSize: 11,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -246,23 +246,23 @@ Future<void> showSessionUsage(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                '会话与上下文',
+                'Чат и контекст',
                 style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 20),
-              _metric('会话累计 Token', usage.total),
-              _metric('输入', usage.input),
-              _metric('其中缓存输入', usage.cached),
-              _metric('输出', usage.output),
-              _metric('其中推理输出', usage.reasoning),
+              _metric('Токенов в чате', usage.total),
+              _metric('Входящие', usage.input),
+              _metric('Из них из кеша', usage.cached),
+              _metric('Исходящие', usage.output),
+              _metric('Из них на рассуждения', usage.reasoning),
               const Divider(height: 28),
-              _metric('上下文窗口', usage.window),
-              _metric('最近报告的上下文占用', usage.last),
+              _metric('Окно контекста', usage.window),
+              _metric('Последнее заполнение контекста', usage.last),
               const SizedBox(height: 10),
               Text(
                 usage.fraction == null
-                    ? '上下文占用待更新'
-                    : '上下文约 ${(usage.fraction! * 100).toStringAsFixed(1)}%',
+                    ? 'Нет данных о заполнении'
+                    : 'Контекст заполнен на ${(usage.fraction! * 100).toStringAsFixed(1)}%',
               ),
               const SizedBox(height: 8),
               if (usage.fraction != null)
@@ -273,7 +273,7 @@ Future<void> showSessionUsage(
                 ),
               const SizedBox(height: 18),
               const Text(
-                '百分比按最近一次 Codex 报告估算，含输入与输出。压缩后可能下降。缓存与推理是明细，不重复计入总数。',
+                'Доля рассчитана по последнему отчёту помощника с учётом входа и выхода. После сокращения контекста доля может уменьшиться. Кеш и рассуждения уже учтены в общем расходе.',
                 style: TextStyle(fontSize: 12),
               ),
             ],
@@ -290,7 +290,7 @@ Widget _metric(String label, num? value) => Padding(
     children: [
       Expanded(child: Text(label)),
       Text(
-        value?.toString() ?? '待更新',
+        value?.toString() ?? 'ожидание данных',
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
     ],

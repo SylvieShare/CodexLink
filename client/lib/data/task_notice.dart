@@ -24,11 +24,11 @@ class TaskNotice {
   String get key =>
       question ? 'question:$threadId:$questionId' : 'task:$threadId';
   String get title => question
-      ? 'Codex 有问题请你回答'
+      ? 'Требуется ваш ответ'
       : failed
-      ? 'Codex 本轮任务失败'
-      : 'Codex 本轮任务已完成';
-  String get body => preview ?? '点按查看对应会话';
+      ? 'Шаг завершился с ошибкой'
+      : 'Шаг завершён';
+  String get body => preview ?? 'Нажмите, чтобы открыть чат';
 }
 
 class TaskNotificationSettings {

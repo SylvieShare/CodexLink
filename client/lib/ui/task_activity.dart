@@ -20,15 +20,15 @@ class TaskActivity extends StatelessWidget {
     );
     final active = connected && controller.activeTurnId != null && !waiting;
     final label = !connected
-        ? '连接已断开 · 正在重新同步'
+        ? 'Нет связи · Синхронизация'
         : controller.sending
-        ? '正在提交'
+        ? 'Отправка'
         : waiting
-        ? '等待你的回复或审批'
+        ? 'Ожидает ответа или разрешения'
         : active
-        ? controller.activity ?? '正在执行'
+        ? controller.activity ?? 'Выполняется'
         : controller.goal?['status'] == 'active'
-        ? 'Goal 已启用 · 等待下一步'
+        ? 'Цель активна · Ожидание следующего шага'
         : null;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),

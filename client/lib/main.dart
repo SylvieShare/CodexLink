@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -31,7 +32,7 @@ Future<void> main() async {
 
 Future<ByteData> _font(String name) async {
   final response = await http.get(Uri.base.resolve('/fonts/$name'));
-  if (response.statusCode != 200) throw StateError('字体资源加载失败：$name');
+  if (response.statusCode != 200) throw StateError('Не удалось загрузить шрифт: $name');
   return ByteData.sublistView(response.bodyBytes);
 }
 
@@ -108,6 +109,9 @@ class _CodexLinkAppState extends State<CodexLinkApp>
     listenable: widget.controller,
     builder: (context, _) => MaterialApp(
       title: 'CodexLink',
+      locale: const Locale('ru'),
+      supportedLocales: const [Locale('ru')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),

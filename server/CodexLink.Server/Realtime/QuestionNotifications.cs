@@ -41,7 +41,7 @@ public sealed partial class TaskNotifications
         if (_history.Any(n => n.ThreadId == thread && n.QuestionId == question)) return;
         preview = string.Join(' ', preview.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (preview.Length > 240) preview = preview[..(char.IsHighSurrogate(preview[238]) ? 238 : 239)] + "…";
-        if (preview.Length == 0) preview = "Codex 有一个问题，请打开会话回答。";
+        if (preview.Length == 0) preview = "Откройте чат, чтобы ответить на вопрос.";
         AddNotice(new(++_sequence, QuestionNoticeId(thread, question, "question"), thread, turn, "question", DateTimeOffset.UtcNow, question, preview));
     }
 
@@ -63,7 +63,7 @@ public sealed partial class TaskNotifications
         {
             var p = parameters?["params"];
             if (p?["questions"] is not JsonArray questions) return;
-            var preview = string.Join("；", questions.Take(16).Select(q => q?["isSecret"]?.GetValue<bool>() == true ? "有一项私密问题，请在会话中查看" : q.String("question") ?? ""));
+            var preview = string.Join(". ", questions.Take(16).Select(q => q?["isSecret"]?.GetValue<bool>() == true ? "Личный вопрос. Откройте чат для просмотра" : q.String("question") ?? ""));
             Question(p.String("threadId"), p.String("turnId"), "native:" + parameters.String("id"), preview);
         }
         else if (method == "approval/resolved") ResolveQuestions(n => n.QuestionId == "native:" + parameters.String("id"));
@@ -78,7 +78,7 @@ public sealed partial class TaskNotifications
                 {
                     var questionId = Json.Compact(new JsonArray("request_user_input_async", itemId, index));
                     Question(thread, parameters.String("turnId"), questionId,
-                        questions[index]?["isSecret"]?.GetValue<bool>() == true ? "有一项私密问题，请在会话中查看" : questions[index].String("title") ?? "");
+                        questions[index]?["isSecret"]?.GetValue<bool>() == true ? "Личный вопрос. Откройте чат для просмотра" : questions[index].String("title") ?? "");
                 }
             }
             else if (item.String("type") == "userMessage") ResolveAsyncReplies(thread, item?["content"] as JsonArray);

@@ -98,7 +98,7 @@ class _ThreadListTileState extends State<ThreadListTile>
                       ? Icons.unarchive_outlined
                       : Icons.archive_outlined,
                 ),
-                title: Text(widget.archived ? '恢复会话' : '归档会话'),
+                title: Text(widget.archived ? 'Восстановить чат' : 'Архивировать чат'),
                 enabled: !widget.busy && widget.onArchive != null,
                 onTap: !widget.busy && widget.onArchive != null
                     ? () => Navigator.pop(
@@ -110,7 +110,7 @@ class _ThreadListTileState extends State<ThreadListTile>
               if (widget.running && !widget.closing)
                 ListTile(
                   leading: const Icon(Icons.close_rounded),
-                  title: const Text('关闭会话'),
+                  title: const Text('Закрыть чат'),
                   enabled: !widget.busy && widget.onClose != null,
                   onTap: !widget.busy && widget.onClose != null
                       ? () => Navigator.pop(dialogContext, 'close')
@@ -121,7 +121,7 @@ class _ThreadListTileState extends State<ThreadListTile>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
+              child: const Text('Отмена'),
             ),
           ],
         ),
@@ -303,7 +303,7 @@ class _ThreadListTileState extends State<ThreadListTile>
                           ),
                         ),
                         subtitle: Text(
-                          '${widget.running ? '运行中 · ' : ''}${widget.closing ? '等待卸载 · ' : ''}${widget.subtitle}',
+                          '${widget.running ? 'В работе · ' : ''}${widget.closing ? 'Закрывается · ' : ''}${widget.subtitle}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 11),
@@ -336,9 +336,9 @@ class _ThreadListTileState extends State<ThreadListTile>
                                     children: [
                                       _action(
                                         tooltip: widget.archived
-                                            ? '恢复会话'
-                                            : '归档会话',
-                                        label: widget.archived ? '恢复' : '归档',
+                                            ? 'Восстановить чат'
+                                            : 'Архивировать чат',
+                                        label: widget.archived ? 'Восстановить' : 'В архив',
                                         icon: widget.archived
                                             ? Icons.unarchive_outlined
                                             : Icons.archive_outlined,
@@ -347,8 +347,8 @@ class _ThreadListTileState extends State<ThreadListTile>
                                       ),
                                       if (widget.running && !widget.closing)
                                         _action(
-                                          tooltip: '关闭会话',
-                                          label: '关闭',
+                                          tooltip: 'Закрыть чат',
+                                          label: 'Закрыть',
                                           icon: Icons.close_rounded,
                                           onPressed: widget.onClose,
                                           color: colors.error,

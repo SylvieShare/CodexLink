@@ -26,7 +26,7 @@ internal abstract class CodexTransport : IAsyncDisposable
             result = await DaemonCommandAsync(config.CodexPath, "start", timeout.Token);
         if (result.String("status") is not ("running" or "started" or "alreadyRunning") ||
             string.IsNullOrWhiteSpace(result.String("socketPath")))
-            throw new ApiException(503, "codex_start_failed", "共享 Codex 尚未就绪。请检查 Codex CLI 版本与主机账号后重试。");
+            throw new ApiException(503, "codex_start_failed", "Служба ещё не готова. Проверьте версию программы и аккаунт на компьютере.");
         return Path.GetFullPath(result.String("socketPath")!);
     }
 
@@ -45,7 +45,7 @@ internal abstract class CodexTransport : IAsyncDisposable
             // JSON notRunning result. The idempotent start command handles it.
             if (process.ExitCode != 0 && command == "version") return null;
             if (process.ExitCode != 0)
-                throw new ApiException(503, "codex_start_failed", "无法连接或启动共享 Codex。请确认 codexPath 指向支持 app-server daemon 的 CLI，并以 Codex 登录账号运行网关；Windows 请使用非管理员进程。");
+                throw new ApiException(503, "codex_start_failed", "Не удалось запустить службу помощника. Проверьте путь к полной версии программы. Запустите шлюз под тем же пользователем без прав администратора.");
             return JsonNode.Parse(text);
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or OperationCanceledException)
@@ -54,7 +54,7 @@ internal abstract class CodexTransport : IAsyncDisposable
             // the user and may already be serving another client.
             try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { }
             cancellationToken.ThrowIfCancellationRequested();
-            throw new ApiException(503, "codex_start_failed", "共享 Codex 启动失败。请检查 CLI 路径、版本和主机账号后重试。");
+            throw new ApiException(503, "codex_start_failed", "Не удалось запустить службу. Проверьте путь к программе, её версию и аккаунт на компьютере.");
         }
     }
 

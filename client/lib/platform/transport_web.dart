@@ -108,9 +108,9 @@ Future<http.Response> uploadFile({
     if (!result.isCompleted) result.completeError(StateError(message));
   }
 
-  xhr.onerror = ((web.Event _) => fail('上传连接中断')).toJS;
-  xhr.ontimeout = ((web.Event _) => fail('上传超时，请重试')).toJS;
-  xhr.onabort = ((web.Event _) => fail('上传已取消')).toJS;
+  xhr.onerror = ((web.Event _) => fail('Загрузка прервана')).toJS;
+  xhr.ontimeout = ((web.Event _) => fail('Истекло время загрузки. Повторите попытку')).toJS;
+  xhr.onabort = ((web.Event _) => fail('Загрузка отменена')).toJS;
   unawaited(
     cancel.then((_) {
       if (!result.isCompleted) xhr.abort();

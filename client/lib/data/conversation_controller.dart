@@ -22,15 +22,15 @@ final class _UploadedFile extends PlatformFile {
   @override
   final Uri uri;
   @override
-  get xFile => throw StateError('附件已在服务端，无需重新上传。');
+  get xFile => throw StateError('Вложение уже загружено на сервер.');
   @override
   int lengthSync() => size;
   @override
   Future<int> length() async => size;
   @override
-  Future<Uint8List> readAsBytes() => throw StateError('附件已在服务端，无需重新上传。');
+  Future<Uint8List> readAsBytes() => throw StateError('Вложение уже загружено на сервер.');
   @override
-  Stream<Uint8List> readAsByteStream() => throw StateError('附件已在服务端，无需重新上传。');
+  Stream<Uint8List> readAsByteStream() => throw StateError('Вложение уже загружено на сервер.');
 }
 
 class AttachmentUpload extends ChangeNotifier {
@@ -158,7 +158,7 @@ class ConversationController extends ChangeNotifier {
                 uploads.isNotEmpty ||
                 references.isNotEmpty);
   String get title => threadTitle(thread);
-  String get permissionLabel => permissions['label'] as String? ?? '权限未知';
+  String get permissionLabel => permissions['label'] as String? ?? 'Права неизвестны';
   bool get canChangePermissions =>
       canControl &&
       !archived &&
@@ -238,7 +238,7 @@ class ConversationController extends ChangeNotifier {
 
   Future<void> setPermissionPreset(String preset, String expectedThread) async {
     if (expectedThread != threadId || !canChangePermissions) {
-      throw const ApiError('会话状态已变化，请结束当前轮次并暂停 Goal 后再切换权限。');
+      throw const ApiError('Состояние чата изменилось. Завершите текущий шаг и приостановите цель перед сменой прав.');
     }
     permissionsBusy = true;
     final permissionVersion = _permissionEventVersion;
@@ -293,7 +293,7 @@ class ConversationController extends ChangeNotifier {
         permissionsBusy ||
         speedBusy ||
         queueActionBusy) {
-      throw const ApiError('请先等待当前提交完成并核对结果，再切换会话。');
+      throw const ApiError('Дождитесь отправки и проверьте результат перед переходом в другой чат.');
     }
     _draftTimer?.cancel();
     final preferences = await SharedPreferences.getInstance();
@@ -394,7 +394,7 @@ class ConversationController extends ChangeNotifier {
         }
         if (_reloadOverflow) {
           canControl = false;
-          controlReason = '同步期间事件过多，请同步重试以核对最新状态。';
+          controlReason = 'Во время синхронизации накопилось слишком много событий. Повторите синхронизацию.';
           onError(ApiError(controlReason!));
         }
         notifyListeners();
@@ -414,7 +414,7 @@ class ConversationController extends ChangeNotifier {
     activity = null;
     approvals = [];
     loading = false;
-    controlReason = archived ? '会话已归档，恢复后可继续。' : '会话已关闭或正在等待卸载，重新打开后可继续。';
+    controlReason = archived ? 'Чат в архиве. Восстановите его, чтобы продолжить.' : 'Чат закрыт или закрывается. Откройте его снова, чтобы продолжить.';
     notifyListeners();
   }
 
@@ -564,7 +564,7 @@ class ConversationController extends ChangeNotifier {
         _queueTimer = Timer(const Duration(milliseconds: 80), refreshQueue);
       case 'turn/started':
         activeTurnId = asMap(parameters['turn'])['id'] as String?;
-        activity = '正在处理';
+        activity = 'Обработка';
         notifyListeners();
       case 'turn/completed':
         final turn = asMap(parameters['turn']);
@@ -592,17 +592,17 @@ class ConversationController extends ChangeNotifier {
         if (id == null) break;
         if (method == 'item/started') {
           activity = switch (data['type']) {
-            'agentMessage' => data['phase'] == 'commentary' ? '正在汇报进展' : '正在回复',
-            'commandExecution' => '正在执行命令',
-            'fileChange' => '正在修改文件',
-            'mcpToolCall' => '正在调用工具',
-            'imageGeneration' => '正在生成图片',
-            'webSearch' => '正在搜索',
-            'reasoning' => '正在思考',
-            _ => '正在处理',
+            'agentMessage' => data['phase'] == 'commentary' ? 'Сообщает о ходе работы' : 'Пишет ответ',
+            'commandExecution' => 'Выполняет команду',
+            'fileChange' => 'Изменяет файлы',
+            'mcpToolCall' => 'Вызывает инструмент',
+            'imageGeneration' => 'Создаёт изображение',
+            'webSearch' => 'Ищет',
+            'reasoning' => 'Обдумывает ответ',
+            _ => 'Обработка',
           };
         } else if (activeTurnId != null) {
-          activity = '正在继续处理';
+          activity = 'Продолжает работу';
         }
         final existing = _byId[id];
         if (existing != null) {
@@ -690,7 +690,7 @@ class ConversationController extends ChangeNotifier {
   }
 
   Future<void> pickFiles(int maxFileBytes) async {
-    final picked = await FilePicker.pickFiles(dialogTitle: '为当前消息添加附件');
+    final picked = await FilePicker.pickFiles(dialogTitle: 'Прикрепить файлы к сообщению');
     await addFiles(picked, maxFileBytes);
   }
 
@@ -705,7 +705,7 @@ class ConversationController extends ChangeNotifier {
     for (final file in picked) {
       final size = await file.length();
       if (size == null || size <= 0 || size > maxFileBytes) {
-        onError(ApiError('${file.name} 超出单个文件限制，或文件为空。'));
+        onError(ApiError('${file.name} Файл пуст или превышает ограничение по размеру.'));
         transport.releaseFile(file);
         continue;
       }
@@ -713,7 +713,7 @@ class ConversationController extends ChangeNotifier {
       if (list.length >= 10 ||
           list.fold<int>(0, (sum, f) => sum + f.size) + size >
               100 * 1024 * 1024) {
-        onError(const ApiError('一条消息最多 10 个附件，总计 100 MiB。'));
+        onError(const ApiError('На одно сообщение допускается до 10 вложений общим размером до 100 МиБ.'));
         transport.releaseFile(file);
         continue;
       }
@@ -839,14 +839,14 @@ class ConversationController extends ChangeNotifier {
     // Native Goal accepts an objective, not a turn's skill/image inputs. Keep
     // those selections intact instead of silently dropping them from a goal.
     if (uploads.isNotEmpty || references.isNotEmpty) {
-      onError(const ApiError('Goal 使用目标文本；请先发送或移除附件与引用。'));
+      onError(const ApiError('Для постановки цели нужен текст. Сначала отправьте или уберите вложения и ссылки.'));
       return false;
     }
     final id = threadId!;
     final text = draft;
     final objective = text.trim();
     if (objective.length > 4000) {
-      onError(const ApiError('目标最多 4,000 字符，内容已保留。'));
+      onError(const ApiError('Максимальная длина цели — 4,000 символов. Текст сохранён.'));
       return false;
     }
     sending = true;
@@ -921,7 +921,7 @@ class ConversationController extends ChangeNotifier {
       if (goal?['objective'] == objective) {
         await _acceptedGoal(threadId!, objective);
       } else {
-        onError(const ApiError('目标提交结果仍未知，请检查当前目标后再决定是否重新发送。'));
+        onError(const ApiError('Результат отправки неизвестен. Проверьте цель перед повторной отправкой.'));
       }
       await reload();
       return;
@@ -936,9 +936,9 @@ class ConversationController extends ChangeNotifier {
     } else if (result['state'] == 'failed') {
       uncertain = false;
       pendingRequestId = null;
-      onError(ApiError(result['message'] as String? ?? '操作失败，草稿已保留。'));
+      onError(ApiError(result['message'] as String? ?? 'Операция не удалась. Черновик сохранён.'));
     } else {
-      onError(const ApiError('提交结果仍未知。请检查最新消息；确认未执行后才能重新发送。'));
+      onError(const ApiError('Результат неизвестен. Проверьте последние сообщения перед повторной отправкой.'));
     }
     await reload();
   }
@@ -962,7 +962,7 @@ class ConversationController extends ChangeNotifier {
       'id': id,
       'turnId': turn,
       'text': text.isEmpty
-          ? '附件与引用'
+          ? 'Вложения и ссылки'
           : String.fromCharCodes(text.runes.take(240)),
     });
     if (acceptedSteers.length > 16) acceptedSteers.removeAt(0);
@@ -995,7 +995,7 @@ class ConversationController extends ChangeNotifier {
       await api.request('GET', '/api/operations/$pendingRequestId'),
     );
     if (status['state'] == 'unknown') {
-      throw const ApiError('网关已不记得此请求。请人工核对最新会话，不能安全自动重发。');
+      throw const ApiError('Шлюз не сохранил результат. Проверьте сообщения перед повторной отправкой.');
     }
     await api.request('POST', _pendingPath!, body: _pendingBody);
     await _accepted(_pendingThread!);
@@ -1199,11 +1199,11 @@ class ConversationController extends ChangeNotifier {
 
   Future<void> submitQuestion(QuestionDraft response) async {
     if (response.busy || response.sent) return;
-    if (!questionAvailable(response)) throw const ApiError('问题已处理或失效。');
+    if (!questionAvailable(response)) throw const ApiError('На вопрос уже ответили или он устарел.');
     if (sending || uncertain || loading || permissionsBusy || speedBusy) {
-      throw const ApiError('请先等待同步或其他提交完成，再回答问题。');
+      throw const ApiError('Дождитесь завершения синхронизации или отправки и ответьте на вопрос.');
     }
-    if (!response.valid) throw const ApiError('请回答每个问题。');
+    if (!response.valid) throw const ApiError('Ответьте на каждый вопрос.');
     final session = _sessionGeneration;
     final answeredIds = response.approvalId == null
         ? response.questions
@@ -1222,8 +1222,8 @@ class ConversationController extends ChangeNotifier {
           if (status['state'] == 'failed') response.requestId = null;
           throw ApiError(
             status['state'] == 'failed'
-                ? '回答未发送，内容已保留，请核对当前轮次后重试。'
-                : '提交结果仍未知，请核对会话记录后再决定是否重新回答。',
+                ? 'Ответ не отправлен, текст сохранён. Проверьте состояние чата и повторите попытку.'
+                : 'Проверьте историю чата перед повторной отправкой ответа.',
           );
         }
       } else {
@@ -1315,7 +1315,7 @@ class ConversationController extends ChangeNotifier {
           revision != _queueRevision) {
         return;
       }
-      queueError = '待发送内容同步失败，点击重试';
+      queueError = 'Очередь не синхронизирована. Нажмите для повтора';
     }
     notifyListeners();
   }
@@ -1420,7 +1420,7 @@ class ConversationController extends ChangeNotifier {
         uploads.add(
           AttachmentUpload(
             _UploadedFile(
-              attachment['name'] as String? ?? '附件',
+              attachment['name'] as String? ?? 'Вложение',
               size,
               attachment['id'] as String,
             ),
@@ -1458,7 +1458,7 @@ class ConversationController extends ChangeNotifier {
       } else if (result['state'] == 'failed') {
         pendingQueueAction = null;
         await _saveQueueAction(id);
-        onError(ApiError(result['message'] as String? ?? '操作未完成，请检查队列。'));
+        onError(ApiError(result['message'] as String? ?? 'Не удалось завершить операцию. Проверьте очередь.'));
       }
       await reload();
       if (_disposed || session != _sessionGeneration || threadId != id) return;
@@ -1475,7 +1475,7 @@ class ConversationController extends ChangeNotifier {
         await _saveQueueAction(id);
       }
       if (pendingQueueAction != null) {
-        onError(const ApiError('结果仍未知，内容已保留；请核对最新消息，系统不会自动重发。'));
+        onError(const ApiError('Результат неизвестен, текст сохранён. Проверьте последние сообщения.'));
       }
     } catch (error) {
       if (!_disposed && session == _sessionGeneration) onError(error);

@@ -80,7 +80,7 @@ void main() {
     );
     addTearDown(c.dispose);
     c.conversation.threadId = 'one';
-    c.conversation.setDraft('未发送的草稿');
+    c.conversation.setDraft('Неотправленный черновик');
     c.conversation.references = [
       {'type': 'file', 'path': '/notes.txt'},
     ];
@@ -101,7 +101,7 @@ void main() {
     expect(asMap(c.threads.single['status'])['type'], 'active');
     expect(c.conversation.detached, isTrue);
     expect(c.conversation.canControl, isFalse);
-    expect(c.conversation.draft, '未发送的草稿');
+    expect(c.conversation.draft, 'Неотправленный черновик');
     expect(c.conversation.references.single['path'], '/notes.txt');
     await c.conversation.reload();
     expect(requests, hasLength(1));
@@ -128,7 +128,7 @@ void main() {
         ),
       );
       c.conversation.threadId = 'one';
-      c.conversation.setDraft('保留');
+      c.conversation.setDraft('Сохранить');
       if (accepted) {
         await c.changeThreadLifecycle('one', 'archive');
         expect(c.threads, isEmpty);
@@ -144,7 +144,7 @@ void main() {
       }
       expect(posts, 1);
       expect(reads, accepted ? 1 : 0);
-      expect(c.conversation.draft, '保留');
+      expect(c.conversation.draft, 'Сохранить');
       expect(c.threadActionBusy('one'), isFalse);
       c.dispose();
     }

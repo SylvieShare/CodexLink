@@ -36,16 +36,21 @@ public static class StartupInfo
         var wildcard = listen.Host is "0.0.0.0" or "[::]" or "::";
         var addresses = wildcard ? LocalAddresses().Where(a => listen.Host != "0.0.0.0" || a.AddressFamily == AddressFamily.InterNetwork)
             .Select(a => new UriBuilder(listen.Scheme, a.ToString(), listen.Port).Uri.AbsoluteUri).ToArray() : [listen.AbsoluteUri];
-        Console.WriteLine("\nCodexLink 网页访问地址：");
+        Console.WriteLine("\nАдрес веб-приложения CodexLink: ");
         foreach (var address in addresses) Console.WriteLine("  " + address);
         if (config.Value.PublicOrigin is { } origin) Console.WriteLine("  " + origin);
         var file = Path.Combine(config.DataDirectory, "access-token.txt");
+        if (Console.IsOutputRedirected)
+        {
+            Console.WriteLine("Ключ доступа хранится в файле: " + file);
+            return;
+        }
         var token = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
         // Explicit product requirement: show the existing GUI key on the startup
         // console. Never put it into URLs or per-request diagnostic messages.
         if (token is not null && config.Value.Devices.Any(d => d.TokenHash == Configuration.HashToken(token)))
-            Console.WriteLine("GUI 登录密钥：" + token);
-        else Console.WriteLine("GUI 登录密钥：使用已有设备密钥；需要新密钥时运行 --create-token。");
+            Console.WriteLine("Ключ входа: " + token);
+        else Console.WriteLine("Используйте ключ устройства. Для выпуска нового выполните --create-token.");
         Console.WriteLine();
     }
 }

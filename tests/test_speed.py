@@ -61,7 +61,7 @@ class SpeedTests(GatewayFixture):
     def test_profile_name_does_not_override_effective_sandbox(self):
         snapshot = self.request('GET', '/api/threads/existing-custom')[1]
         self.assertIsNone(snapshot['permissions']['preset'])
-        self.assertEqual(snapshot['permissions']['label'], '自定义权限')
+        self.assertEqual(snapshot['permissions']['label'], 'Свои настройки доступа')
         self.assertTrue(snapshot['permissions']['sandboxPolicy']['networkAccess'])
         self.assertEqual(self.calls('thread/settings/update'), [])
 

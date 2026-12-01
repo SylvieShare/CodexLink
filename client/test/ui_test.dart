@@ -26,9 +26,23 @@ void main() {
         ..authenticated = true
         ..connection = app.ConnectionState.connected
         ..projects = [
-          {'id': 'p', 'name': '我的项目'},
+          {'id': 'p', 'name': 'Мой проект'},
         ]
         ..projectId = 'p';
+  testWidgets('external image waits for a tap on desktop', (t) async {
+    final c = controller();
+    addTearDown(c.dispose);
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(body: ConversationImage(
+        controller: c.conversation,
+        source: Uri.parse('https://example.invalid/map.png'),
+        name: 'Карта',
+        onError: (error) => fail('$error'),
+      )),
+    ));
+    expect(find.text('Карта'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   testWidgets('Android history fetches media only after opening it', (t) async {
     final requests = <Uri>[];
     final c = app.AppController(
@@ -100,8 +114,8 @@ void main() {
           home: Scaffold(body: AccountPanel(controller: c)),
         ),
       );
-      expect(find.text('5 小时额度'), findsNothing);
-      expect(find.text('Weekly · 每周额度'), findsOneWidget);
+      expect(find.text('5 часов'), findsNothing);
+      expect(find.text('Недельный лимит'), findsOneWidget);
       expect(find.text('—'), findsOneWidget);
       expect(find.text('1234'), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -120,7 +134,7 @@ void main() {
         c.conversation.threadId = 'thread';
         c.conversation.activeTurnId = 'running';
         c.conversation.goal = {
-          'objective': '完成一个具体任务',
+          'objective': 'Выполнить определённую задачу',
           'status': 'active',
           'tokensUsed': 1000,
           'tokenBudget': 5000,
@@ -145,10 +159,10 @@ void main() {
         await t.pump();
         expect(t.takeException(), isNull);
         expect(find.byType(TextField), findsOneWidget);
-        await t.enterText(find.byType(TextField), '请检查代码');
+        await t.enterText(find.byType(TextField), 'Проверь код');
         await t.pump();
-        expect(c.conversation.draft, '请检查代码');
-        await t.tap(find.byTooltip('设为 Goal'));await t.pump(const Duration(milliseconds:200));
+        expect(c.conversation.draft, 'Проверь код');
+        await t.tap(find.byTooltip('Режим цели'));await t.pump(const Duration(milliseconds:200));
         expect(t.takeException(),isNull);expect(c.conversation.goalMode,isTrue);
         c.conversation.sending = true;
         c.conversation.notifyListeners();
@@ -169,7 +183,7 @@ void main() {
       {
         'id': 'existing',
         'cwd': '/other/project',
-        'preview': '已有会话',
+        'preview': 'Существующий чат',
         'source': 'cli',
       },
     ];
@@ -194,7 +208,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'goal': {
-                'objective': body['objective'] ?? '目标测试',
+                'objective': body['objective'] ?? 'Проверка цели',
                 'status': body['status'] ?? 'active',
                 'tokenBudget': body['tokenBudget'],
               },
@@ -217,33 +231,33 @@ void main() {
           ),
         ),
       );
-      await t.enterText(find.byType(TextField), '目标测试');
-      await t.tap(find.byTooltip('设为 Goal'));
+      await t.enterText(find.byType(TextField), 'Проверка цели');
+      await t.tap(find.byTooltip('Режим цели'));
       await t.pumpAndSettle();
       expect(bodies, isEmpty);
       expect(find.byType(GoalDialog), findsNothing);
-      expect(c.conversation.draft, '目标测试');
-      expect(find.byTooltip('取消 Goal 模式'), findsOneWidget);
-      await t.tap(find.byTooltip('取消 Goal 模式'));
+      expect(c.conversation.draft, 'Проверка цели');
+      expect(find.byTooltip('Отменить режим цели'), findsOneWidget);
+      await t.tap(find.byTooltip('Отменить режим цели'));
       await t.pumpAndSettle();
       expect(c.conversation.goalMode, isFalse);
-      expect(c.conversation.draft, '目标测试');
+      expect(c.conversation.draft, 'Проверка цели');
       expect(bodies, isEmpty);
-      await t.tap(find.byTooltip('设为 Goal'));
+      await t.tap(find.byTooltip('Режим цели'));
       await t.pumpAndSettle();
-      await t.tap(find.text('发送'));
+      await t.tap(find.text('Отправить'));
       await t.pumpAndSettle();
       expect(bodies.first['status'], 'active');
-      expect(bodies.first['objective'], '目标测试');
+      expect(bodies.first['objective'], 'Проверка цели');
       expect(bodies.first['budgetSpecified'], false);
       expect(c.conversation.draft, isEmpty);
       expect(c.conversation.goalMode, isFalse);
       expect(c.error.value, isNull);
       expect(c.conversation.goal?['status'], 'active');
-      await t.tap(find.byTooltip('暂停目标'));
+      await t.tap(find.byTooltip('Приостановить цель'));
       await t.pumpAndSettle();
       expect(bodies.last['status'], 'paused');
-      expect(find.byTooltip('继续目标'), findsOneWidget);
+      expect(find.byTooltip('Продолжить работу над целью'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -272,16 +286,16 @@ void main() {
     await t.pump();
     await t.tap(find.widgetWithText(ListTile, '/skills'));
     await t.pumpAndSettle();
-    expect(find.text('选择技能'), findsOneWidget);
+    expect(find.text('Выбрать навык'), findsOneWidget);
     expect(paths, ['GET /api/threads/t/skills']);
     expect(c.conversation.draft, isEmpty);
-    await t.tap(find.text('取消'));
+    await t.tap(find.text('Отмена'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '/mcp');
     await t.pump();
     await t.tap(find.widgetWithText(ListTile, '/mcp'));
     await t.pumpAndSettle();
-    expect(find.text('MCP 工具与资源'), findsOneWidget);
+    expect(find.text('Подключённые инструменты и ресурсы'), findsOneWidget);
     expect(paths.last, 'GET /api/threads/t/mcp');
     expect(paths.any((p) => p.startsWith('POST')), isFalse);
     await t.pumpWidget(const SizedBox());
@@ -295,7 +309,7 @@ void main() {
       'id': 'p',
       'type': 'agentMessage',
       'phase': 'commentary',
-      'text': '我正在检查中途回复。',
+      'text': 'Проверяю промежуточный ответ.',
     });
     addTearDown(item.dispose);
     await t.pumpWidget(
@@ -309,8 +323,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Codex · 进展'), findsOneWidget);
-    expect(find.text('我正在检查中途回复。'), findsOneWidget);
+    expect(find.text('Помощник · Ход работы'), findsOneWidget);
+    expect(find.text('Проверяю промежуточный ответ.'), findsOneWidget);
   });
   testWidgets('command palette stays usable on phone with goal and keyboard', (
     t,

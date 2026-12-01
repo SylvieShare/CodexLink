@@ -132,7 +132,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         ),
                         const SizedBox(height: 24),
                         const Text(
-                          '想从哪里开始？',
+                          'С чего начнём?',
                           style: TextStyle(
                             fontSize: 30,
                             fontWeight: FontWeight.w600,
@@ -141,7 +141,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          '选择一个会话继续，或给 Codex 一个新任务。\n离开这个页面，电脑上的工作仍会继续。',
+                          'Откройте чат или начните новую задачу.\nРабота на компьютере продолжится, если вы закроете этот экран.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: colors.onSurfaceVariant,
@@ -154,7 +154,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               ? widget.onCreate
                               : null,
                           icon: const Icon(Icons.add),
-                          label: const Text('开始新会话'),
+                          label: const Text('Начать чат'),
                         ),
                       ],
                     ),
@@ -192,12 +192,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: '会话附件',
+                    tooltip: 'Вложения чата',
                     onPressed: () => _showFiles(context),
                     icon: const Icon(Icons.folder_open_outlined, size: 21),
                   ),
                   IconButton(
-                    tooltip: '账号用量',
+                    tooltip: 'Расход аккаунта',
                     onPressed: () =>
                         showAccountPanel(context, widget.appController),
                     icon: const Icon(Icons.account_circle_outlined, size: 23),
@@ -223,7 +223,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '会话 ${compactNumber(controller.usage.total)} Token  ·  上下文 ${controller.usage.fraction == null ? '待更新' : '约 ${(controller.usage.fraction! * 100).round()}%'}',
+                        'Токены: ${compactNumber(controller.usage.total)}  ·  Контекст ${controller.usage.fraction == null ? 'ожидание данных' : 'около ${(controller.usage.fraction! * 100).round()}%'}',
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.onSurfaceVariant,
@@ -237,7 +237,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
             if (!controller.canControl)
               MaterialBanner(
-                content: Text(controller.controlReason ?? '此会话暂时无法控制。'),
+                content: Text(controller.controlReason ?? 'Управление чатом временно недоступно.'),
                 actions: [
                   TextButton(
                     onPressed: () => _perform(
@@ -248,10 +248,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                     child: Text(
                       controller.archived
-                          ? '恢复会话'
+                          ? 'Восстановить чат'
                           : controller.detached
-                          ? '重新打开会话'
-                          : '同步重试',
+                          ? 'Открыть чат снова'
+                          : 'Повторить синхронизацию',
                     ),
                   ),
                 ],
@@ -259,12 +259,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
             if (!widget.appController.usable)
               MaterialBanner(
                 content: Text(
-                  '${widget.appController.connectionLabel}。已提交任务独立于手机连接运行。',
+                  '${widget.appController.connectionLabel}. Отправленная задача продолжит работу на компьютере.',
                 ),
                 actions: [
                   TextButton(
                     onPressed: widget.appController.foreground,
-                    child: const Text('重新连接'),
+                    child: const Text('Подключиться снова'),
                   ),
                 ],
               ),
@@ -281,7 +281,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               child: Padding(
                                 padding: const EdgeInsets.all(30),
                                 child: Text(
-                                  '描述你想完成的事情，\n也可以添加文件或设置一个目标。',
+                                  'Опишите задачу.\nМожно добавить файл или задать цель.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: colors.onSurfaceVariant,
@@ -304,7 +304,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                   Icons.arrow_downward,
                                   size: 16,
                                 ),
-                                label: const Text('最新内容'),
+                                label: const Text('К последнему сообщению'),
                               ),
                             ),
                         ],
@@ -367,7 +367,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text(
-                                      '提交结果未知。草稿已保留，请先核对最新会话与目标。',
+                                      'Результат отправки неизвестен. Черновик сохранён. Проверьте последние сообщения и цель.',
                                       style: TextStyle(fontSize: 12),
                                     ),
                                     Wrap(
@@ -376,7 +376,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                         TextButton(
                                           onPressed: () =>
                                               _perform(controller.reconcile),
-                                          child: const Text('核对结果'),
+                                          child: const Text('Проверить результат'),
                                         ),
                                         TextButton(
                                           onPressed: () async {
@@ -386,10 +386,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                                   builder: (context) =>
                                                       AlertDialog(
                                                         title: const Text(
-                                                          '确认尚未执行？',
+                                                          'Убедились, что запрос не выполнен?',
                                                         ),
                                                         content: const Text(
-                                                          '请先检查最新消息。若旧请求已经执行，再发送会重复启动任务。',
+                                                          'Проверьте последние сообщения: повторная отправка может запустить задачу дважды.',
                                                         ),
                                                         actions: [
                                                           TextButton(
@@ -399,7 +399,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                                                   false,
                                                                 ),
                                                             child: const Text(
-                                                              '返回检查',
+                                                              'Проверить ещё раз',
                                                             ),
                                                           ),
                                                           FilledButton(
@@ -409,7 +409,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                                                   true,
                                                                 ),
                                                             child: const Text(
-                                                              '已核对，恢复草稿',
+                                                              'Восстановить черновик',
                                                             ),
                                                           ),
                                                         ],
@@ -419,7 +419,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                               controller.confirmNotSubmitted();
                                             }
                                           },
-                                          child: const Text('已确认未提交'),
+                                          child: const Text('Отправка не состоялась'),
                                         ),
                                       ],
                                     ),
@@ -511,7 +511,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                             ? null
                             : controller.loadOlder,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('更早消息加载失败，重试'),
+                        label: const Text('Не удалось загрузить историю. Повторить'),
                       )
                     : controller.loadingOlder
                     ? const SizedBox(
@@ -583,17 +583,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return ComposerStatusBar(
       key: const ValueKey('active-goal-bar'),
       icon: Icons.flag_outlined,
-      title: 'Goal · ${goalStatus(goal['status'] as String?)}',
-      subtitle: goal['objective'] as String? ?? '目标',
+      title: 'Цель · ${goalStatus(goal['status'] as String?)}',
+      subtitle: goal['objective'] as String? ?? 'Цель',
       onTap: () => _showGoal(context),
       actions: [
         IconButton(
-          tooltip: '编辑目标',
+          tooltip: 'Изменить цель',
           onPressed: enabled ? () => _editGoal(context) : null,
           icon: const Icon(Icons.edit_outlined, size: 18),
         ),
         IconButton(
-          tooltip: goal['status'] == 'active' ? '暂停目标' : '继续目标',
+          tooltip: goal['status'] == 'active' ? 'Приостановить цель' : 'Продолжить работу над целью',
           onPressed: enabled
               ? () => _goalAction(
                   () => controller.setGoal(
@@ -609,7 +609,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
         ),
         IconButton(
-          tooltip: '删除目标',
+          tooltip: 'Удалить цель',
           onPressed: enabled ? () => _goalAction(controller.clearGoal) : null,
           icon: const Icon(Icons.delete_outline, size: 18),
         ),
@@ -624,7 +624,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       builder: (context, _) {
         final goal = controller.goal;
         return AlertDialog(
-          title: Text('Goal · ${goalStatus(goal?['status'] as String?)}'),
+          title: Text('Цель · ${goalStatus(goal?['status'] as String?)}'),
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
@@ -632,10 +632,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SelectableText(goal?['objective'] as String? ?? '目标已清除'),
+                  SelectableText(goal?['objective'] as String? ?? 'Цель удалена'),
                   const SizedBox(height: 18),
                   Text(
-                    '已用 ${compactNumber(goal?['tokensUsed'] as num?)} Token${goal?['tokenBudget'] == null ? '' : ' / 预算 ${compactNumber(goal?['tokenBudget'] as num?)}'}',
+                    'Использовано ${compactNumber(goal?['tokensUsed'] as num?)} токенов${goal?['tokenBudget'] == null ? '' : ' / Бюджет ${compactNumber(goal?['tokenBudget'] as num?)}'}',
                     style: const TextStyle(fontSize: 12),
                   ),
                 ],
@@ -651,11 +651,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   Navigator.pop(dialogContext);
                   _editGoal(this.context);
                 },
-                child: const Text('编辑目标'),
+                child: const Text('Изменить цель'),
               ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('关闭'),
+              child: const Text('Закрыть'),
             ),
           ],
         );
@@ -683,14 +683,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
               const Padding(
                 padding: EdgeInsets.all(12),
                 child: Text(
-                  '会话附件',
+                  'Вложения чата',
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 21),
                 ),
               ),
               if (controller.files.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(20),
-                  child: Text('还没有上传附件。'),
+                  child: Text('Вложений пока нет.'),
                 ),
               for (final file in controller.files)
                 ListTile(
@@ -704,27 +704,27 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text('${compactNumber(file['size'] as num?)} B'),
+                  subtitle: Text('${compactNumber(file['size'] as num?)} Б'),
                   onTap: () => _perform(() => controller.download(file)),
                   trailing: IconButton(
-                    tooltip: '清理附件',
+                    tooltip: 'Удалить вложение',
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () async {
                       final confirmed = await showDialog<bool>(
                         context: context,
                         builder: (context) => AlertDialog(
-                          title: const Text('清理附件？'),
+                          title: const Text('Удалить вложение?'),
                           content: const Text(
-                            '历史消息将保留，但该文件将无法再次读取。正在执行的任务或未完成目标使用的附件不能清理。',
+                            'Сообщения останутся в истории. Открыть файл снова не получится. Вложения активной задачи или цели можно удалить после завершения работы.',
                           ),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context, false),
-                              child: const Text('取消'),
+                              child: const Text('Отмена'),
                             ),
                             FilledButton(
                               onPressed: () => Navigator.pop(context, true),
-                              child: const Text('清理'),
+                              child: const Text('Удалить'),
                             ),
                           ],
                         ),
@@ -855,7 +855,7 @@ class _ComposerState extends State<Composer> {
         await _command(target);
       } else {
         widget.appController.reportError(
-          const ApiError('未知指令。请选择 /skills、/mcp、/goal 或 @文件。'),
+          const ApiError('Неизвестная команда. Выберите /skills, /mcp, /goal или @файл.'),
         );
       }
       return;
@@ -959,8 +959,8 @@ class _ComposerState extends State<Composer> {
                                   if (!file.running)
                                     Text(
                                       file.error != null
-                                          ? '上传失败 · 点击重试'
-                                          : '已就绪',
+                                          ? 'Ошибка загрузки · Повторить'
+                                          : 'Готово',
                                       style: TextStyle(
                                         fontSize: 10,
                                         color: file.error == null
@@ -973,14 +973,14 @@ class _ComposerState extends State<Composer> {
                             ),
                             if (file.error != null)
                               IconButton(
-                                tooltip: '重试上传',
+                                tooltip: 'Загрузить снова',
                                 onPressed: () =>
                                     controller.uploadAttachment(file),
                                 icon: const Icon(Icons.refresh, size: 16),
                                 visualDensity: VisualDensity.compact,
                               ),
                             IconButton(
-                              tooltip: file.running ? '取消上传' : '移除附件',
+                              tooltip: file.running ? 'Отменить загрузку' : 'Убрать вложение',
                               onPressed: () => controller.removeUpload(file),
                               icon: const Icon(Icons.close, size: 15),
                               visualDensity: VisualDensity.compact,
@@ -1020,10 +1020,10 @@ class _ComposerState extends State<Composer> {
                 textInputAction: TextInputAction.newline,
                 decoration: InputDecoration(
                   hintText: controller.goalMode
-                      ? '描述目标，发送后开始执行…'
+                      ? 'Опишите цель и отправьте сообщение…'
                       : controller.activeTurnId == null
-                      ? '描述任务 · / 指令 · @ 文件'
-                      : '补充下一步，可立即 steer 或撤回…',
+                      ? 'Опишите задачу · / команда · @ файл'
+                      : 'Добавьте уточнение к текущей задаче…',
                   filled: false,
                   counterText: '',
                   contentPadding: const EdgeInsets.symmetric(
@@ -1045,10 +1045,10 @@ class _ComposerState extends State<Composer> {
                 IconButton(
                   key: const ValueKey('fast-mode-toggle'),
                   tooltip: !controller.serviceTierKnown
-                      ? '速度状态未知，请同步会话'
+                      ? 'Скорость неизвестна. Обновите чат'
                       : controller.fastMode
-                      ? 'Fast 模式已开启 · 点击切换为标准速度'
-                      : '当前为${controller.serviceTier == 'flex' ? 'Flex' : '标准速度'} · 点击开启 Fast 模式',
+                      ? 'Быстрый режим включён · Вернуть обычную скорость'
+                      : 'Скорость: ${controller.serviceTier == 'flex' ? 'гибкая' : 'обычная'} · Включить быстрый режим',
                   isSelected: controller.fastMode,
                   onPressed:
                       widget.appController.usable && controller.canChangeSpeed
@@ -1080,16 +1080,21 @@ class _ComposerState extends State<Composer> {
                   ),
                 ),
                 Expanded(child: _modelPicker(context)),
-                PermissionPicker(
-                  controller: controller,
-                  onError: widget.appController.reportError,
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: PermissionPicker(
+                      controller: controller,
+                      onError: widget.appController.reportError,
+                    ),
+                  ),
                 ),
               ],
             ),
             Row(
               children: [
                 IconButton(
-                  tooltip: '添加文件',
+                  tooltip: 'Прикрепить файл',
                   onPressed: controller.sending
                       ? null
                       : () async {
@@ -1109,14 +1114,14 @@ class _ComposerState extends State<Composer> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       IconButton(
-                        tooltip: '输入指令',
+                        tooltip: 'Выбрать команду',
                         onPressed: controller.canControl
                             ? () => setState(() => _commands = !_commands)
                             : null,
                         icon: const Icon(Icons.terminal_rounded, size: 20),
                       ),
                       IconButton(
-                        tooltip: controller.goalMode ? '取消 Goal 模式' : '设为 Goal',
+                        tooltip: controller.goalMode ? 'Отменить режим цели' : 'Режим цели',
                         isSelected: controller.goalMode,
                         onPressed:
                             controller.canControl &&
@@ -1140,7 +1145,7 @@ class _ComposerState extends State<Composer> {
                       ),
                       if (controller.activeTurnId != null)
                         IconButton(
-                          tooltip: '停止当前轮次并暂停目标',
+                          tooltip: 'Остановить шаг и приостановить цель',
                           onPressed: () async {
                             try {
                               await controller.stop();
@@ -1154,7 +1159,7 @@ class _ComposerState extends State<Composer> {
                           controller.queueSupported &&
                           !controller.goalMode)
                         IconButton(
-                          tooltip: '本轮结束后发送',
+                          tooltip: 'Отправить после текущего шага',
                           onPressed:
                               widget.appController.usable &&
                                   controller.canSend &&
@@ -1183,11 +1188,11 @@ class _ComposerState extends State<Composer> {
                             : const Icon(Icons.arrow_upward_rounded, size: 18),
                         label: Text(
                           _commandQuery.isNotEmpty
-                              ? '打开'
+                              ? 'Открыть'
                               : controller.goalMode ||
                                     controller.activeTurnId == null
-                              ? '发送'
-                              : '补充',
+                              ? 'Отправить'
+                              : 'Дополнить',
                           style: const TextStyle(fontSize: 13),
                         ),
                       ),
@@ -1208,7 +1213,7 @@ class _ComposerState extends State<Composer> {
         .firstOrNull;
     final efforts = asMaps(selected?['supportedReasoningEfforts']);
     return PopupMenuButton<String>(
-      tooltip: '模型与推理强度',
+      tooltip: 'Модель и глубина рассуждений',
       enabled: controller.activeTurnId == null,
       onSelected: (value) {
         setState(() {
@@ -1230,20 +1235,20 @@ class _ComposerState extends State<Composer> {
             child: Text(
               model['displayName'] as String? ??
                   model['model'] as String? ??
-                  '默认模型',
+                  'Модель по умолчанию',
             ),
           ),
         const PopupMenuDivider(),
         for (final effort in efforts)
           PopupMenuItem(
             value: 'effort:${effort['reasoningEffort']}',
-            child: Text('推理强度 · ${effort['reasoningEffort']}'),
+            child: Text('Глубина рассуждений · ${reasoningLabel(effort['reasoningEffort'] as String?)}'),
           ),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
         child: Text(
-          '${controller.model ?? '默认模型'}${controller.effort == null ? '' : ' · ${controller.effort}'} ▾',
+          '${controller.model ?? 'Модель по умолчанию'}${controller.effort == null ? '' : ' · ${reasoningLabel(controller.effort)}'} ▾',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -1355,7 +1360,7 @@ class MessageTile extends StatelessWidget {
                                 : Icons.description_outlined,
                             size: 14,
                           ),
-                          label: Text(reference['name'] as String? ?? '引用文件'),
+                          label: Text(reference['name'] as String? ?? 'Файлы по ссылке'),
                           onPressed: reference['type'] == 'skill'
                               ? null
                               : () => openConversationLink(
@@ -1400,7 +1405,7 @@ class MessageTile extends StatelessWidget {
                             (file) => ActionChip(
                               avatar: const Icon(Icons.attach_file, size: 14),
                               label: Text(
-                                file['name'] as String? ?? '附件',
+                                file['name'] as String? ?? 'Вложение',
                                 overflow: TextOverflow.ellipsis,
                               ),
                               onPressed: () async {
@@ -1440,7 +1445,7 @@ class MessageTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 7),
                 Text(
-                  item.data['phase'] == 'commentary' ? 'Codex · 进展' : 'Codex',
+                  item.data['phase'] == 'commentary' ? 'Помощник · Ход работы' : 'Помощник',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1449,7 +1454,7 @@ class MessageTile extends StatelessWidget {
                 ),
                 const Spacer(),
                 IconButton(
-                  tooltip: '复制回复',
+                  tooltip: 'Копировать ответ',
                   onPressed: () =>
                       Clipboard.setData(ClipboardData(text: item.text)),
                   icon: const Icon(Icons.copy_rounded, size: 14),
@@ -1460,7 +1465,7 @@ class MessageTile extends StatelessWidget {
             const SizedBox(height: 6),
             if (item.streaming)
               SelectableText(
-                item.text.isEmpty ? '正在处理…' : item.text,
+                item.text.isEmpty ? 'Обработка…' : item.text,
                 style: const TextStyle(fontSize: 16, height: 1.65),
               )
             else
@@ -1470,7 +1475,7 @@ class MessageTile extends StatelessWidget {
                 imageBuilder: (uri, title, alt) => ConversationImage(
                   controller: controller,
                   source: uri,
-                  name: alt ?? title ?? '图片',
+                  name: alt ?? title ?? 'Изображение',
                   onError: onError,
                 ),
                 styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
@@ -1497,7 +1502,7 @@ class MessageTile extends StatelessWidget {
                       uri,
                       mode: LaunchMode.externalApplication,
                     )) {
-                      onError(const ApiError('无法打开链接。'));
+                      onError(const ApiError('Не удалось открыть ссылку.'));
                     }
                   } else if (href != null && context.mounted) {
                     await openConversationLink(
@@ -1518,7 +1523,7 @@ class MessageTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              item.type == 'imageGeneration' ? '生成图片' : '查看图片',
+              item.type == 'imageGeneration' ? 'Создать изображение' : 'Открыть изображение',
               style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
@@ -1533,13 +1538,13 @@ class MessageTile extends StatelessWidget {
               Text(
                 (item.data['mediaError'] ??
                         asMap(item.data['failure'])['message'] ??
-                        '图片生成失败')
+                        'Не удалось создать изображение')
                     .toString(),
               )
             else if (item.streaming || item.data['status'] == 'inProgress')
               const LinearProgressIndicator(minHeight: 2)
             else
-              const Text('图片结果暂不可用，请同步会话重试。'),
+              const Text('Изображение пока недоступно. Обновите чат.'),
           ],
         );
       }
@@ -1551,12 +1556,12 @@ class MessageTile extends StatelessWidget {
           changes: item,
           currentFiles: () => item.fileDiffs,
           title: summary
-              ? (item.streaming ? '本轮文件变更 · 进行中' : '本轮文件变更')
+              ? (item.streaming ? 'Изменения за шаг · В работе' : 'Изменения за шаг')
               : status == 'failed'
-              ? '文件修改失败'
+              ? 'Не удалось изменить файл'
               : status == 'declined'
-              ? '文件修改已拒绝'
-              : '文件变更',
+              ? 'Изменение файла отклонено'
+              : 'Изменения файлов',
           running: item.streaming,
           isAggregate: summary && item.data['diff'] is String,
         );
@@ -1568,7 +1573,7 @@ class MessageTile extends StatelessWidget {
         if (summary.isEmpty) return const SizedBox.shrink();
         return ExpansionTile(
           dense: true,
-          title: const Text('思考摘要', style: TextStyle(fontSize: 12)),
+          title: const Text('Краткие рассуждения', style: TextStyle(fontSize: 12)),
           children: [
             Padding(
               padding: const EdgeInsets.all(12),
@@ -1578,13 +1583,16 @@ class MessageTile extends StatelessWidget {
         );
       }
       final title = switch (item.type) {
-        'commandExecution' => '执行命令',
-        'fileChange' => '文件变更',
-        'mcpToolCall' => '工具调用',
-        'webSearch' => '搜索',
-        'contextCompaction' => '已压缩上下文',
-        'plan' => '任务计划',
-        _ => item.type,
+        'commandExecution' => 'Выполнение команды',
+        'fileChange' => 'Изменения файлов',
+        'mcpToolCall' => 'Вызов инструмента',
+        'webSearch' => 'Поиск',
+        'contextCompaction' => 'Контекст сокращён',
+        'plan' => 'План работы',
+        'dynamicToolCall' => 'Вызов инструмента',
+        'collabAgentToolCall' => 'Работа с помощником',
+        'hookPrompt' => 'Запрос обработчика',
+        _ => 'Событие чата',
       };
       final detail =
           item.data['command'] ??
@@ -1715,7 +1723,7 @@ class _GoalDialogState extends State<GoalDialog> {
         : int.tryParse(_budget.text.trim());
     if (_objective.text.trim().isEmpty ||
         (_budget.text.trim().isNotEmpty && (budget == null || budget <= 0))) {
-      widget.onError(const ApiError('请填写目标，并使用正整数预算或留空。'));
+      widget.onError(const ApiError('Введите цель. Бюджет можно пропустить или указать целым положительным числом.'));
       return;
     }
     setState(() => _saving = true);
@@ -1736,7 +1744,7 @@ class _GoalDialogState extends State<GoalDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.controller.goal == null ? '设置 Goal' : '编辑 Goal'),
+    title: Text(widget.controller.goal == null ? 'Задать цель' : 'Изменить цель'),
     content: SizedBox(
       width: 430,
       child: SingleChildScrollView(
@@ -1745,7 +1753,7 @@ class _GoalDialogState extends State<GoalDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Codex 会围绕目标持续推进。预算留空表示不设上限。',
+              'Помощник продолжит работу над целью. Оставьте бюджет пустым, чтобы снять ограничение.',
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 18),
@@ -1754,19 +1762,19 @@ class _GoalDialogState extends State<GoalDialog> {
               minLines: 3,
               maxLines: 6,
               maxLength: 4000,
-              decoration: const InputDecoration(labelText: '目标'),
+              decoration: const InputDecoration(labelText: 'Цель'),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _budget,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Token 预算（可选）'),
+              decoration: const InputDecoration(labelText: 'Бюджет в токенах (необязательно)'),
             ),
             if (widget.controller.goal != null)
               const Padding(
                 padding: EdgeInsets.only(top: 14),
                 child: Text(
-                  '替换为新目标会重置 Goal 的用量；仅调整预算会保留用量。',
+                  'Новая цель обнуляет счётчик расхода. При изменении только бюджета расход сохраняется.',
                   style: TextStyle(fontSize: 11),
                 ),
               ),
@@ -1787,20 +1795,20 @@ class _GoalDialogState extends State<GoalDialog> {
                     widget.onError(error);
                   }
                 },
-          child: const Text('清除目标'),
+          child: const Text('Убрать цель'),
         ),
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: const Text('Отмена'),
       ),
       FilledButton(
         onPressed: _saving ? null : _save,
         child: Text(
           _saving
-              ? '保存中…'
+              ? 'Сохранение…'
               : widget.controller.goal == null
-              ? '开始 Goal'
-              : '保存目标',
+              ? 'Начать работу'
+              : 'Сохранить цель',
         ),
       ),
     ],
@@ -1860,7 +1868,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('需要你的审批', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('Требуется ваше разрешение', style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           SelectableText(
             (parameters['reason'] ??
@@ -1868,7 +1876,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                     (permissions
                         ? const JsonEncoder.withIndent('  ')
                               .convert(parameters['permissions'])
-                        : '请确认是否允许此操作'))
+                        : 'Разрешить это действие?'))
                 .toString(),
             style: const TextStyle(fontSize: 12),
           ),
@@ -1887,7 +1895,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                               }
                             : {'decision': 'accept'},
                       ),
-                child: const Text('允许本次'),
+                child: const Text('Разрешить один раз'),
               ),
               OutlinedButton(
                 onPressed: _busy
@@ -1897,7 +1905,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                             ? {'permissions': {}, 'scope': 'turn'}
                             : {'decision': 'decline'},
                       ),
-                child: const Text('拒绝'),
+                child: const Text('Отклонить'),
               ),
             ],
           ),

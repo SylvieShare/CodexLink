@@ -79,7 +79,7 @@ print(json.dumps({{'status': 'running' if socket.exists() else 'notRunning', 'so
         self.assertEqual((code, result['code']), (503, 'codex_unavailable'))
         state = self.request('GET', '/api/status')[1]
         self.assertEqual(state['codex'], 'unavailable')
-        self.assertIn('Codex', state['codexError'])
+        self.assertIn('помощника', state['codexError'])
         self.assertEqual(len(self.launcher_calls()), 2)
         (self.data / 'fail-start').unlink()
         self.assertEqual(self.request('GET', '/api/models')[0], 200)

@@ -81,7 +81,7 @@ void main() {
           permission: 'granted',
           enabled: true,
           connection: 'reconnecting',
-          error: '通知连接超时',
+          error: 'Время ожидания уведомлений истекло',
         );
       final c = TaskNotificationController(platform: platform);
       addTearDown(c.dispose);
@@ -96,20 +96,20 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () => showTaskNotificationSettings(context, c),
-                child: const Text('设置'),
+                child: const Text('Настроить'),
               ),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('设置'));
+      await tester.tap(find.text('Настроить'));
       await tester.pumpAndSettle();
-      expect(find.text('提醒连接中断，正在重连…'), findsOneWidget);
-      expect(find.text('通知连接超时'), findsOneWidget);
-      await tester.tap(find.text('立即重连'));
+      expect(find.text('Восстановление связи с уведомлениями…'), findsOneWidget);
+      expect(find.text('Время ожидания уведомлений истекло'), findsOneWidget);
+      await tester.tap(find.text('Переподключиться'));
       await tester.pumpAndSettle();
       expect(platform.enables, 1);
-      expect(find.text('提醒连接正常'), findsOneWidget);
+      expect(find.text('Служба уведомлений подключена'), findsOneWidget);
       platform.value = const TaskNotificationSettings(
         platform: 'android',
         permission: 'granted',
@@ -118,7 +118,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(find.text('提醒连接中断，正在重连…'), findsOneWidget);
+      expect(find.text('Восстановление связи с уведомлениями…'), findsOneWidget);
       platform.value = const TaskNotificationSettings(
         platform: 'android',
         permission: 'granted',
@@ -127,9 +127,9 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(find.text('提醒连接正常'), findsOneWidget);
-      expect(find.text('通知连接超时'), findsNothing);
-      await tester.tap(find.text('完成'));
+      expect(find.text('Служба уведомлений подключена'), findsOneWidget);
+      expect(find.text('Время ожидания уведомлений истекло'), findsNothing);
+      await tester.tap(find.text('Готово'));
       await tester.pumpAndSettle();
     },
   );
@@ -145,7 +145,7 @@ void main() {
             'threadId': 'question-thread',
             'questionId': id,
             'status': resolved ? 'resolved' : 'question',
-            if (!resolved) 'preview': id == 'one' ? '先支持哪个平台？' : '还有什么要求？',
+            if (!resolved) 'preview': id == 'one' ? 'Какую платформу проверить первой?' : 'Есть другие требования?',
           });
       c.receive(question('one'));
       c.receive(question('two'));
@@ -160,14 +160,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text('先支持哪个平台？'), findsOneWidget);
-      expect(find.text('还有什么要求？'), findsOneWidget);
-      expect(find.text('Codex 本轮任务已完成'), findsNothing);
+      expect(find.text('Какую платформу проверить первой?'), findsOneWidget);
+      expect(find.text('Есть другие требования?'), findsOneWidget);
+      expect(find.text('Шаг завершён'), findsNothing);
       c.receive(question('two', resolved: true));
       await tester.pump();
-      expect(find.text('还有什么要求？'), findsNothing);
-      expect(find.text('先支持哪个平台？'), findsOneWidget);
-      await tester.tap(find.text('先支持哪个平台？'));
+      expect(find.text('Есть другие требования?'), findsNothing);
+      expect(find.text('Какую платформу проверить первой?'), findsOneWidget);
+      await tester.tap(find.text('Какую платформу проверить первой?'));
       expect(c.openedThread.value, 'question-thread');
       expect(c.notices, isEmpty);
       expect(tester.takeException(), isNull);
@@ -222,11 +222,11 @@ void main() {
       unawaited(
         showDialog<void>(
           context: context,
-          builder: (_) => const AlertDialog(title: Text('遮挡会话的对话框')),
+          builder: (_) => const AlertDialog(title: Text('Диалог поверх чата')),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('遮挡会话的对话框'), findsOneWidget);
+      expect(find.text('Диалог поверх чата'), findsOneWidget);
       platform.onOpenThread?.call('notice-target');
       expect(tester.binding.hasScheduledFrame, isTrue);
       await tester.pumpAndSettle();
@@ -234,7 +234,7 @@ void main() {
       expect(controller.conversation.threadId, 'notice-target');
       expect(notifications.openedThread.value, isNull);
       expect(find.text('Notification target'), findsOneWidget);
-      expect(find.text('遮挡会话的对话框'), findsNothing);
+      expect(find.text('Диалог поверх чата'), findsNothing);
     },
   );
 
@@ -280,13 +280,13 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('Codex 本轮任务已完成'));
+      await tester.tap(find.text('Шаг завершён'));
       expect(c.openedThread.value, 'thread-1');
       expect(c.notices, isEmpty);
       c.openedThread.value = null;
       c.receive(notice(2));
       await tester.pump();
-      await tester.tap(find.byTooltip('关闭任务提醒'));
+      await tester.tap(find.byTooltip('Отключить уведомления о задачах'));
       expect(c.openedThread.value, isNull);
       expect(c.notices, isEmpty);
       expect(tester.takeException(), isNull);
@@ -306,24 +306,24 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () => showTaskNotificationSettings(context, c),
-                child: const Text('设置'),
+                child: const Text('Настроить'),
               ),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('设置'));
+      await tester.tap(find.text('Настроить'));
       await tester.pumpAndSettle();
       expect(platform.enables, 0);
-      expect(find.text('后台通知未开启'), findsOneWidget);
-      await tester.tap(find.text('开启系统通知'));
+      expect(find.text('Фоновые уведомления выключены'), findsOneWidget);
+      await tester.tap(find.text('Включить системные уведомления'));
       await tester.pumpAndSettle();
       expect(platform.enables, 1);
-      expect(find.text('提醒连接正常'), findsOneWidget);
-      await tester.tap(find.text('允许锁屏后台运行'));
+      expect(find.text('Служба уведомлений подключена'), findsOneWidget);
+      await tester.tap(find.text('Разрешить работу при блокировке'));
       await tester.pump();
       expect(platform.batteryRequests, 1);
-      await tester.tap(find.text('关闭后台通知'));
+      await tester.tap(find.text('Отключить фоновые уведомления'));
       await tester.pump();
       expect(c.settings.enabled, isFalse);
     },
@@ -342,16 +342,16 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () => showTaskNotificationSettings(context, c),
-                child: const Text('设置'),
+                child: const Text('Настроить'),
               ),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('设置'));
+      await tester.tap(find.text('Настроить'));
       await tester.pumpAndSettle();
-      expect(find.text('电脑服务需升级后才能开启任务通知。'), findsOneWidget);
-      expect(find.text('开启系统通知'), findsNothing);
+      expect(find.text('Обновите шлюз на компьютере для уведомлений о задачах.'), findsOneWidget);
+      expect(find.text('Включить системные уведомления'), findsNothing);
       expect(platform.enables, 0);
     },
   );

@@ -258,7 +258,7 @@ class GatewayTests(GatewayFixture):
             e["params"] for e in events if e["method"] == "item/agentMessage/delta"
         ]
         self.assertEqual([d["clientOffset"] for d in deltas], [0, 6])
-        self.assertEqual("".join(d["delta"] for d in deltas), "Hello 世界")
+        self.assertEqual("".join(d["delta"] for d in deltas), "Hello мир")
         self.assertEqual(self.calls("turn/interrupt"), [])
 
     def test_replay_overflow_requests_snapshot(self):

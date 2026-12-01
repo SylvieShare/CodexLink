@@ -69,10 +69,10 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
 
   @override
   Widget build(BuildContext context) => _PickerFrame(
-    title: '选择新会话工作区',
+    title: 'Расположение нового чата',
     actions: [
       IconButton(
-        tooltip: '刷新 Codex 项目',
+        tooltip: 'Обновить проекты',
         onPressed: _loading ? null : _reload,
         icon: const Icon(Icons.refresh),
       ),
@@ -89,12 +89,12 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
               FilledButton.tonalIcon(
                 onPressed: _directory,
                 icon: const Icon(Icons.folder_open),
-                label: const Text('选择主机目录'),
+                label: const Text('Выбрать папку на компьютере'),
               ),
               OutlinedButton.icon(
                 onPressed: _project,
                 icon: const Icon(Icons.create_new_folder_outlined),
-                label: const Text('新建 Codex 项目'),
+                label: const Text('Создать проект'),
               ),
             ],
           ),
@@ -102,7 +102,7 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
           child: Text(
-            'Codex 项目',
+            'Проекты',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
@@ -122,8 +122,8 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
                     padding: const EdgeInsets.all(20),
                     child: Text(
                       _loading
-                          ? '正在读取 Codex 项目…'
-                          : '暂无 Codex 项目\n可以选择主机目录，或新建项目。',
+                          ? 'Загрузка проектов…'
+                          : 'Пока нет проектов\nВыберите папку или создайте проект.',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -144,7 +144,7 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
                       return ExpansionTile(
                         leading: const Icon(Icons.folder_outlined),
                         title: Text(project['name'] as String),
-                        subtitle: Text('${roots.length} 个工作目录'),
+                        subtitle: Text('Рабочие папки: ${roots.length}'),
                         children: [
                           for (final root in roots)
                             ListTile(
@@ -159,7 +159,7 @@ class _WorkspacePickerState extends State<_WorkspacePicker> {
                       title: Text(project['name'] as String),
                       subtitle: Text(
                         roots.isEmpty
-                            ? '项目没有工作目录'
+                            ? 'В проекте нет рабочей папки'
                             : roots.first['path'] as String,
                       ),
                       trailing: const Icon(Icons.chevron_right),
@@ -247,7 +247,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
   }
 
   Future<void> _newFolder() async {
-    final name = await _askName(context, '新建文件夹', '文件夹名称');
+    final name = await _askName(context, 'Новая папка', 'Название папки');
     if (!mounted || name == null || _path == null) return;
     setState(() => _loading = true);
     try {
@@ -265,7 +265,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
 
   @override
   Widget build(BuildContext context) => _PickerFrame(
-    title: '选择主机目录',
+    title: 'Выбрать папку на компьютере',
     child: Column(
       children: [
         Padding(
@@ -275,10 +275,10 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: '主机目录路径',
+              labelText: 'Путь на компьютере',
               isDense: true,
               suffixIcon: IconButton(
-                tooltip: '转到目录',
+                tooltip: 'Перейти к папке',
                 onPressed: _loading ? null : () => _load(_address.text.trim()),
                 icon: const Icon(Icons.arrow_forward),
               ),
@@ -291,24 +291,24 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
           child: Row(
             children: [
               IconButton(
-                tooltip: '主目录',
+                tooltip: 'Домашняя папка',
                 onPressed: _loading ? null : () => _load(null),
                 icon: const Icon(Icons.home_outlined),
               ),
               IconButton(
-                tooltip: '上一级目录',
+                tooltip: 'На уровень выше',
                 onPressed: _loading || _listing['parentPath'] == null
                     ? null
                     : () => _load(_listing['parentPath'] as String),
                 icon: const Icon(Icons.drive_folder_upload_outlined),
               ),
               IconButton(
-                tooltip: '新建文件夹',
+                tooltip: 'Новая папка',
                 onPressed: _loading || _path == null ? null : _newFolder,
                 icon: const Icon(Icons.create_new_folder_outlined),
               ),
               IconButton(
-                tooltip: _hidden ? '隐藏隐藏目录' : '显示隐藏目录',
+                tooltip: _hidden ? 'Скрыть скрытые папки' : 'Показать скрытые папки',
                 isSelected: _hidden,
                 onPressed: _loading
                     ? null
@@ -322,7 +322,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                 child: TextField(
                   controller: _search,
                   decoration: const InputDecoration(
-                    hintText: '筛选文件夹',
+                    hintText: 'Найти папку',
                     isDense: true,
                     border: InputBorder.none,
                   ),
@@ -349,7 +349,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
           ),
         Expanded(
           child: _entries.isEmpty
-              ? Center(child: Text(_loading ? '正在读取目录…' : '没有子目录'))
+              ? Center(child: Text(_loading ? 'Чтение папки…' : 'Вложенных папок нет'))
               : ListView.builder(
                   itemCount:
                       _entries.length +
@@ -360,7 +360,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                         onPressed: _loading
                             ? null
                             : () => _load(_path, more: true, navigation: false),
-                        child: const Text('加载更多目录'),
+                        child: const Text('Ещё папки'),
                       );
                     }
                     final dir = _entries[index];
@@ -384,7 +384,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                   ? null
                   : () => Navigator.pop(context, _path),
               icon: const Icon(Icons.check),
-              label: const Text('确认使用此目录'),
+              label: const Text('Выбрать эту папку'),
             ),
           ),
         ),
@@ -428,7 +428,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                   .split(RegExp(r'[/\\]'))
                   .where((s) => s.isNotEmpty)
                   .lastOrNull ??
-              '新项目';
+              'Новый проект';
         }
       });
     }
@@ -460,7 +460,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('新建 Codex 项目'),
+    title: const Text('Создать проект'),
     content: SizedBox(
       width: 440,
       child: SingleChildScrollView(
@@ -472,17 +472,17 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
               controller: _name,
               maxLength: 120,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: '项目名称'),
+              decoration: const InputDecoration(labelText: 'Название проекта'),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _saving ? null : _choose,
               icon: const Icon(Icons.folder_open),
-              label: Text(_path ?? '选择项目目录'),
+              label: Text(_path ?? 'Выбрать папку проекта'),
             ),
             const SizedBox(height: 12),
             const Text(
-              '项目将保存到本机 Codex，可在 Codex 的项目列表中使用。',
+              'Проект появится в списке на компьютере.',
               style: TextStyle(fontSize: 12),
             ),
             if (_error != null)
@@ -500,13 +500,13 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
     actions: [
       TextButton(
         onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: const Text('Отмена'),
       ),
       FilledButton(
         onPressed: _saving || _path == null || _name.text.trim().isEmpty
             ? null
             : _save,
-        child: Text(_saving ? '正在创建…' : '创建并开始会话'),
+        child: Text(_saving ? 'Создание…' : 'Создать и открыть чат'),
       ),
     ],
   );
@@ -551,7 +551,7 @@ class _PickerFrame extends StatelessWidget {
                   ),
                   ...actions,
                   IconButton(
-                    tooltip: '关闭选择器',
+                    tooltip: 'Закрыть выбор',
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
                   ),
@@ -597,9 +597,9 @@ class _NameDialogState extends State<_NameDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: const Text('Отмена'),
       ),
-      FilledButton(onPressed: _submit, child: const Text('创建')),
+      FilledButton(onPressed: _submit, child: const Text('Создать')),
     ],
   );
   @override

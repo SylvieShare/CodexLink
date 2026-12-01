@@ -35,20 +35,20 @@ void main() {
                     return reply.future;
                   }
                   return json({
-                    'current': {'preset': 'default', 'label': '默认'},
+                    'current': {'preset': 'default', 'label': 'Стандартные'},
                     'options': [
                       for (final (id, name) in [
-                        ('read-only', '只读'),
-                        ('default', '默认'),
-                        ('auto-review', '自动审查'),
-                        ('full-access', '完全访问'),
+                        ('read-only', 'Только чтение'),
+                        ('default', 'Стандартные'),
+                        ('auto-review', 'Автопроверка'),
+                        ('full-access', 'Полный доступ'),
                       ])
                         {
                           'id': id,
                           'label': name,
-                          'description': '$name 权限说明',
+                          'description': '$name Описание прав',
                           'allowed': id != 'full-access',
-                          'reason': '管理策略限制',
+                          'reason': 'Ограничение политики',
                         },
                     ],
                   });
@@ -58,7 +58,7 @@ void main() {
               onTurnFinished: () {},
             )
             ..threadId = 't'
-            ..permissions = {'preset': 'default', 'label': '默认'}
+            ..permissions = {'preset': 'default', 'label': 'Стандартные'}
             ..draft = 'next task';
       addTearDown(c.dispose);
       await t.pumpWidget(
@@ -74,25 +74,25 @@ void main() {
       );
       await t.tap(find.byKey(const ValueKey('permission-picker')));
       await t.pumpAndSettle();
-      expect(find.text('会话权限'), findsOneWidget);
-      expect(find.text('只读'), findsOneWidget);
-      expect(find.text('完全访问'), findsOneWidget);
+      expect(find.text('Права чата'), findsOneWidget);
+      expect(find.text('Только чтение'), findsOneWidget);
+      expect(find.text('Полный доступ'), findsOneWidget);
       expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, '完全访问')).enabled,
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).enabled,
         isFalse,
       );
-      await t.tap(find.text('自动审查'));
+      await t.tap(find.text('Автопроверка'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 250));
       expect(writes.map(jsonDecode), [
         {'preset': 'auto-review'},
       ]);
-      expect(c.permissionLabel, '默认');
+      expect(c.permissionLabel, 'Стандартные');
       expect(c.canSend, isFalse);
-      reply.complete(json({'preset': 'auto-review', 'label': '自动审查'}));
+      reply.complete(json({'preset': 'auto-review', 'label': 'Автопроверка'}));
       await t.pumpAndSettle();
-      expect(c.permissionLabel, '自动审查');
-      expect(find.text('自动审查'), findsOneWidget);
+      expect(c.permissionLabel, 'Автопроверка');
+      expect(find.text('Автопроверка'), findsOneWidget);
       expect(c.canSend, isTrue);
     },
   );
@@ -114,14 +114,14 @@ void main() {
       addTearDown(c.dispose);
       c.handleEvent('thread/settings/updated', {
         'threadId': 'other',
-        'permissions': {'label': '错误会话'},
+        'permissions': {'label': 'Чат с ошибкой'},
       });
-      expect(c.permissionLabel, '权限未知');
+      expect(c.permissionLabel, 'Права неизвестны');
       c.handleEvent('thread/settings/updated', {
         'threadId': 't',
-        'permissions': {'label': '自定义权限', 'preset': null},
+        'permissions': {'label': 'Свои настройки доступа', 'preset': null},
       });
-      expect(c.permissionLabel, '自定义权限');
+      expect(c.permissionLabel, 'Свои настройки доступа');
       c.activeTurnId = 'active';
       expect(c.canChangePermissions, isFalse);
       await expectLater(
@@ -139,7 +139,7 @@ void main() {
       );
       expect(calls, isEmpty);
       c.runtimeStopped();
-      expect(c.permissionLabel, '权限未知');
+      expect(c.permissionLabel, 'Права неизвестны');
     },
   );
 
@@ -159,28 +159,28 @@ void main() {
     final loading = c.loadPermissionOptions();
     c.handleEvent('thread/settings/updated', {
       'threadId': 't',
-      'permissions': {'preset': 'auto-review', 'label': '自动审查'},
+      'permissions': {'preset': 'auto-review', 'label': 'Автопроверка'},
     });
     read.complete(
       json({
-        'current': {'preset': 'default', 'label': '默认'},
+        'current': {'preset': 'default', 'label': 'Стандартные'},
         'options': [],
       }),
     );
     await loading;
-    expect(c.permissionLabel, '自动审查');
+    expect(c.permissionLabel, 'Автопроверка');
     final changing = c.setPermissionPreset('full-access', 't');
     c.handleEvent('thread/settings/updated', {
       'threadId': 't',
-      'permissions': {'preset': 'full-access', 'label': '完全访问'},
+      'permissions': {'preset': 'full-access', 'label': 'Полный доступ'},
     });
     c.handleEvent('thread/settings/updated', {
       'threadId': 't',
-      'permissions': {'preset': 'read-only', 'label': '只读'},
+      'permissions': {'preset': 'read-only', 'label': 'Только чтение'},
     });
-    update.complete(json({'preset': 'full-access', 'label': '完全访问'}));
+    update.complete(json({'preset': 'full-access', 'label': 'Полный доступ'}));
     await changing;
-    expect(c.permissionLabel, '只读');
+    expect(c.permissionLabel, 'Только чтение');
     expect(c.permissionsBusy, isFalse);
   });
 
@@ -199,8 +199,8 @@ void main() {
             ..connection = app.ConnectionState.connected;
       addTearDown(c.dispose);
       c.conversation.threadId = 't';
-      c.conversation.thread = {'id': 't', 'preview': '权限测试'};
-      c.conversation.permissions = {'preset': 'auto-review', 'label': '自动审查'};
+      c.conversation.thread = {'id': 't', 'preview': 'Проверка прав'};
+      c.conversation.permissions = {'preset': 'auto-review', 'label': 'Автопроверка'};
       for (final width in [320.0, 390.0, 1100.0]) {
         t.view.physicalSize = Size(width, 750);
         await t.pumpWidget(
@@ -224,8 +224,8 @@ void main() {
           find.byKey(const ValueKey('permission-picker')).hitTestable(),
           findsOneWidget,
         );
-        expect(find.byTooltip('添加文件').hitTestable(), findsOneWidget);
-        expect(find.text('发送').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Прикрепить файл').hitTestable(), findsOneWidget);
+        expect(find.text('Отправить').hitTestable(), findsOneWidget);
         expect(t.takeException(), isNull);
       }
       await t.pumpWidget(const SizedBox.shrink());
@@ -239,18 +239,18 @@ void main() {
               ApiClient(
                 client: MockClient(
                   (_) async => json({
-                    'current': {'preset': 'default', 'label': '默认'},
+                    'current': {'preset': 'default', 'label': 'Стандартные'},
                     'options': [
                       {
                         'id': 'default',
-                        'label': '默认',
-                        'description': '工作区',
+                        'label': 'Стандартные',
+                        'description': 'Проект',
                         'allowed': true,
                       },
                       {
                         'id': 'full-access',
-                        'label': '完全访问',
-                        'description': '主机',
+                        'label': 'Полный доступ',
+                        'description': 'Компьютер',
                         'allowed': true,
                       },
                     ],
@@ -261,7 +261,7 @@ void main() {
               onTurnFinished: () {},
             )
             ..threadId = 't'
-            ..permissions = {'preset': 'default', 'label': '默认'};
+            ..permissions = {'preset': 'default', 'label': 'Стандартные'};
       addTearDown(c.dispose);
       await t.pumpWidget(
         MaterialApp(
@@ -276,19 +276,19 @@ void main() {
       );
       await t.tap(find.byKey(const ValueKey('permission-picker')));
       await t.pumpAndSettle();
-      expect(find.text('当前：默认 · 对后续轮次生效'), findsOneWidget);
+      expect(find.text('Сейчас: Стандартные · Применится со следующего шага'), findsOneWidget);
       c.handleEvent('thread/settings/updated', {
         'threadId': 't',
-        'permissions': {'preset': 'full-access', 'label': '完全访问'},
+        'permissions': {'preset': 'full-access', 'label': 'Полный доступ'},
       });
       await t.pump();
-      expect(find.text('当前：完全访问 · 对后续轮次生效'), findsOneWidget);
+      expect(find.text('Сейчас: Полный доступ · Применится со следующего шага'), findsOneWidget);
       expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, '完全访问')).selected,
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).selected,
         isTrue,
       );
       expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, '默认')).selected,
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Стандартные')).selected,
         isFalse,
       );
       c.handleEvent('turn/started', {
@@ -297,16 +297,16 @@ void main() {
       });
       await t.pump();
       expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, '默认')).enabled,
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Стандартные')).enabled,
         isFalse,
       );
       expect(
-        t.widget<ListTile>(find.widgetWithText(ListTile, '完全访问')).onTap,
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Полный доступ')).onTap,
         isNull,
       );
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('Отмена'));
       await t.pumpAndSettle();
-      expect(c.permissionLabel, '完全访问');
+      expect(c.permissionLabel, 'Полный доступ');
     },
   );
 }

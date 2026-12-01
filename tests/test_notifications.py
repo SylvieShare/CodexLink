@@ -169,14 +169,14 @@ class NotificationTests(GatewayFixture):
             self.assertEqual(notice['event'], 'question')  # old clients safely ignore this new event kind
             item = notice['data']
             self.assertEqual((item['threadId'], item['status']), (tid, 'question'))
-            self.assertIn('选择实现方式？', item['preview'])
-            self.assertIn('先支持哪个平台？', item['preview'])
-            self.assertNotIn('输入测试用私密回答', item['preview'])
-            self.assertIn('私密问题', item['preview'])
+            self.assertIn('Как выполнить задачу?', item['preview'])
+            self.assertIn('Какую платформу проверить первой?', item['preview'])
+            self.assertNotIn('Введите тестовый личный ответ', item['preview'])
+            self.assertIn('Личный вопрос', item['preview'])
             request = self.until(lambda: self.request('GET', '/api/approvals')[1])[0]
             self.assertEqual(item['questionId'], 'native:' + request['id'])
             result = {'answers': {name: {'answers': [answer]} for name, answer in
-                      [('mode', '分步完成（推荐）'), ('scope', '手机'), ('secret', 'private-answer-marker')]}}
+                      [('mode', 'Поэтапно (рекомендуется)'), ('scope', 'Телефон'), ('secret', 'private-answer-marker')]}}
             self.assertEqual(self.request('POST', '/api/approvals/' + request['id'], {'result': result})[0], 204)
             self.until(lambda: any(n['status'] == 'resolved' for n in self.batch(baseline)['items']))
             rows = self.batch(baseline)['items']
@@ -189,7 +189,7 @@ class NotificationTests(GatewayFixture):
         self.until(lambda: self.batch()['durable'])
         journal = (self.data / 'notifications.json').read_text()
         self.assertNotIn('private-answer-marker', journal)
-        self.assertNotIn('输入测试用私密回答', journal)
+        self.assertNotIn('Введите тестовый личный ответ', journal)
 
     def test_async_question_partial_other_client_reply_and_duplicate_do_not_realert(self):
         baseline = self.batch()
@@ -197,10 +197,10 @@ class NotificationTests(GatewayFixture):
         self.send(tid, 'async questions duplicate')
         notices = self.until(lambda: self.batch(baseline)['items'])
         self.assertEqual(len(notices), 2)
-        self.assertEqual([n['preview'] for n in notices], ['需要哪种界面风格？', '还有什么要求？'])
+        self.assertEqual([n['preview'] for n in notices], ['Какой стиль интерфейса нужен?', 'Есть другие требования?'])
         first, second = notices
         reply = '<send_user_message_question_reply>' + json.dumps([{
-            'questionItemId': first['questionId'], 'question': '需要哪种界面风格？', 'answer': 'private-async-answer'}]) + '</send_user_message_question_reply>'
+            'questionItemId': first['questionId'], 'question': 'Какой стиль интерфейса нужен?', 'answer': 'private-async-answer'}]) + '</send_user_message_question_reply>'
         path = f"/api/threads/{tid}/turns/{first['turnId']}/steer"
         self.assertEqual(self.request('POST', path, {'requestId': str(uuid.uuid4()), 'text': reply})[0], 200)
         rows = self.until(lambda: [n for n in self.batch(baseline)['items'] if n['status'] == 'resolved'])
@@ -212,7 +212,7 @@ class NotificationTests(GatewayFixture):
         self.send(tid, 'ordinary reply mentioning ' + second['questionId'])
         self.until(lambda: self.request('GET', f'/api/threads/{tid}')[1]['activeTurnId'] is None)
         self.assertEqual(len([n for n in self.batch(baseline)['items'] if n['status'] == 'question']), 1)
-        reply = '<send_user_message_question_reply>' + json.dumps({'questionItemId': second['questionId'], 'question': '还有什么要求？', 'answer': 'none'}) + '</send_user_message_question_reply>'
+        reply = '<send_user_message_question_reply>' + json.dumps({'questionItemId': second['questionId'], 'question': 'Есть другие требования?', 'answer': 'none'}) + '</send_user_message_question_reply>'
         self.send(tid, reply)
         self.until(lambda: not any(n['status'] == 'question' for n in self.batch(baseline)['items']))
 

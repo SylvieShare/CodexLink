@@ -31,7 +31,7 @@ def finish(tid):
         return
     item = {"id": "agent-" + t["id"], "type": "agentMessage", "text": ""}
     event("item/started", threadId=tid, turnId=t["id"], item=item)
-    for delta in ["Hello ", "世界"]:
+    for delta in ["Hello ", "мир"]:
         event(
             "item/agentMessage/delta",
             threadId=tid,
@@ -322,22 +322,22 @@ def call(method, p):
             rid = 'question-' + t['id']
             approvals[rid] = tid
             questions = [
-                {'id':'mode', 'header':'方案', 'question':'选择实现方式？', 'isOther':False, 'isSecret':False, 'options':[
-                    {'label':'分步完成（推荐）', 'description':'先验证核心流程，再发布。'},
-                    {'label':'一次完成', 'description':'直接提交完整实现。'}]},
-                {'id':'scope', 'header':'范围', 'question':'先支持哪个平台？', 'isOther':True, 'isSecret':False, 'options':[
-                    {'label':'手机', 'description':'优先验证移动端。'}, {'label':'网页', 'description':'优先验证浏览器。'}]},
-                {'id':'secret', 'header':'私密输入', 'question':'输入测试用私密回答', 'isOther':False, 'isSecret':True, 'options':None},
+                {'id':'mode', 'header':'Вариант', 'question':'Как выполнить задачу?', 'isOther':False, 'isSecret':False, 'options':[
+                    {'label':'Поэтапно (рекомендуется)', 'description':'Сначала проверить главный сценарий, затем выпустить.'},
+                    {'label':'За один раз', 'description':'Сразу представить полное решение.'}]},
+                {'id':'scope', 'header':'Объём работ', 'question':'Какую платформу проверить первой?', 'isOther':True, 'isSecret':False, 'options':[
+                    {'label':'Телефон', 'description':'Сначала проверить телефон.'}, {'label':'Браузер', 'description':'Сначала проверить браузер.'}]},
+                {'id':'secret', 'header':'Секретное поле', 'question':'Введите тестовый личный ответ', 'isOther':False, 'isSecret':True, 'options':None},
             ]
-            if text == 'questions long preview': questions[0]['question'] = '很长的问题' * 100
+            if text == 'questions long preview': questions[0]['question'] = 'Длинный вопрос' * 100
             def ask():
                 emit({'id':rid, 'method':'item/tool/requestUserInput', 'params':{'threadId':tid, 'turnId':t['id'], 'itemId':'questions', 'questions':questions, 'isBlocking':text != 'questions nonblocking', 'autoResolutionMs':None}})
                 if text == 'questions overlap': event('turn/completed', threadId=tid, turn={'id':'older-turn', 'status':'completed'})
             later(ask)
         elif text in ['async questions', 'async questions duplicate']:
             item = {'id':'async-' + t['id'], 'type':'agentMessage', 'text':'', 'phase':'commentary', 'delivery':'async', 'questions':[
-                {'title':'需要哪种界面风格？', 'options':['简洁（推荐）', '信息丰富']},
-                {'title':'还有什么要求？', 'options':None}]}
+                {'title':'Какой стиль интерфейса нужен?', 'options':['Кратко (рекомендуется)', 'Подробный']},
+                {'title':'Есть другие требования?', 'options':None}]}
             t['items'].append(item)
             def async_ask():
                 event('item/completed', threadId=tid, turnId=t['id'], item=item)
@@ -380,11 +380,11 @@ def call(method, p):
                 svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="20" cy="50" r="16" fill="royalblue"><animate attributeName="cx" values="20;180;20" dur="2s" repeatCount="indefinite"/></circle></svg>')
                 for item in [
                     {"id":"progress-"+t["id"], "type":"agentMessage", "phase":"commentary", "text":"Intermediate progress is visible. 🐈 ✅ 🚀 🎨"},
-                    {"id":"files-"+t["id"], "type":"fileChange", "status":"completed", "changes":[{"path":"lib/example.dart", "kind":{"type":"update"}, "diff":"@@ -1,2 +1,3 @@\n void main() {\n-  print('before');\n+  print('Hello, CodexLink');\n+  // 文件修改可以清晰阅读\n"}]},
+                    {"id":"files-"+t["id"], "type":"fileChange", "status":"completed", "changes":[{"path":"lib/example.dart", "kind":{"type":"update"}, "diff":"@@ -1,2 +1,3 @@\n void main() {\n-  print('before');\n+  print('Hello, CodexLink');\n+  // Изменения файла разборчивы\n"}]},
                     {"id":"view-"+t["id"], "type":"imageView", "path":str(svg)},
                     {"id":"image-"+t["id"], "type":"imageGeneration", "status":"completed", "result":png},
                     {"id":"mcp-"+t["id"], "type":"mcpToolCall", "server":"fixture", "tool":"picture", "status":"completed", "result":{"content":[{"type":"image", "data":png, "mimeType":"image/png"}]}},
-                    {"id":"link-"+t["id"], "type":"agentMessage", "phase":"final_answer", "text":"[打开动画 SVG](motion.svg)"},
+                    {"id":"link-"+t["id"], "type":"agentMessage", "phase":"final_answer", "text":"[Открыть анимацию SVG](motion.svg)"},
                 ]:
                     t["items"].append(item)
                     event("item/completed", threadId=tid, turnId=t["id"], item=item)

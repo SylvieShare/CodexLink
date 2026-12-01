@@ -32,13 +32,13 @@ class QueuedInputBar extends StatelessWidget {
             key: ValueKey('accepted-steer-${input['id']}'),
             icon: Icons.hourglass_top_rounded,
             title: controller.activeTurnId == input['turnId']
-                ? '已提交给 Codex · 等待处理'
-                : '已提交给 Codex · 等待同步确认',
+                ? 'Передано помощнику · В очереди'
+                : 'Передано помощнику · Ждём подтверждения',
             subtitle: input['text'] as String? ?? '',
             onTap: () => _showSubmitted(context),
             actions: [
               IconButton(
-                tooltip: '同步补充指令状态',
+                tooltip: 'Проверить состояние уточнения',
                 onPressed: controller.loading ? null : controller.reload,
                 icon: const Icon(Icons.refresh, size: 18),
               ),
@@ -47,12 +47,12 @@ class QueuedInputBar extends StatelessWidget {
         if (controller.queueError != null)
           ComposerStatusBar(
             icon: Icons.error_outline,
-            title: '待发送 · 暂时无法同步',
+            title: 'К отправке · Синхронизация недоступна',
             subtitle: controller.queueError!,
             onTap: controller.refreshQueue,
             actions: [
               IconButton(
-                tooltip: '刷新待发送内容',
+                tooltip: 'Обновить очередь',
                 onPressed: controller.refreshQueue,
                 icon: const Icon(Icons.refresh, size: 20),
               ),
@@ -74,19 +74,19 @@ class QueuedInputBar extends StatelessWidget {
     final enabled = controller.canControl && !hasPending && !controller.sending;
     final state = isPending
         ? controller.queueActionBusy
-              ? '正在处理…'
-              : '结果待核对'
-        : '本轮结束后发送';
+              ? 'Обработка…'
+              : 'Нужно проверить результат'
+        : 'Отправить после текущего шага';
     final text = input['text'] as String? ?? '';
     final details = _details(input);
     return ComposerStatusBar(
       icon: Icons.playlist_add_check_rounded,
-      title: '待发送 · $state',
+      title: 'К отправке · $state',
       subtitle: text.isEmpty ? details : text,
       onTap: () => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('待发送 · $state'),
+          title: Text('К отправке · $state'),
           content: SingleChildScrollView(
             child: SelectableText(
               [
@@ -98,7 +98,7 @@ class QueuedInputBar extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('关闭'),
+              child: const Text('Закрыть'),
             ),
           ],
         ),
@@ -106,14 +106,14 @@ class QueuedInputBar extends StatelessWidget {
       actions: isPending
           ? [
               IconButton(
-                tooltip: '核对结果',
+                tooltip: 'Проверить результат',
                 onPressed: controller.queueActionBusy
                     ? null
                     : controller.reconcileQueueAction,
                 icon: const Icon(Icons.refresh, size: 20),
               ),
               IconButton(
-                tooltip: '取回副本',
+                tooltip: 'Вернуть копию',
                 onPressed: controller.queueActionBusy
                     ? null
                     : () => _restoreCopy(context),
@@ -122,14 +122,14 @@ class QueuedInputBar extends StatelessWidget {
             ]
           : [
               IconButton(
-                tooltip: controller.activeTurnId == null ? '立即发送' : '立即 steer',
+                tooltip: controller.activeTurnId == null ? 'Отправить сейчас' : 'Уточнить сейчас',
                 onPressed: enabled
                     ? () => controller.actOnQueuedInput(input, sendNow: true)
                     : null,
                 icon: const Icon(Icons.send_outlined, size: 18),
               ),
               IconButton(
-                tooltip: '撤回',
+                tooltip: 'Отозвать',
                 onPressed: enabled
                     ? () => controller.actOnQueuedInput(input, sendNow: false)
                     : null,
@@ -142,14 +142,14 @@ class QueuedInputBar extends StatelessWidget {
   Future<void> _showSubmitted(BuildContext context) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('已提交给 Codex'),
+      title: const Text('Передано помощнику'),
       content: const Text(
-        '这条补充已经交给 Codex，等待处理或同步确认。已提交的内容无法撤回，也无需再次发送。右侧按钮只刷新处理状态。',
+        'Уточнение уже передано помощнику. Сообщение ожидает обработки. Его нельзя отозвать. Кнопка справа обновляет состояние.',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('知道了'),
+          child: const Text('Понятно'),
         ),
       ],
     ),
@@ -159,16 +159,16 @@ class QueuedInputBar extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('取回未确认内容的副本'),
-        content: const Text('请先核对最新消息。这不会撤回可能已经发送的内容；再次发送可能重复执行。'),
+        title: const Text('Вернуть копию сообщения'),
+        content: const Text('Сначала проверьте историю. Копирование не отзывает отправленное сообщение. Повторная отправка может запустить задачу дважды.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('继续核对'),
+            child: const Text('Проверить ещё раз'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('已核对，取回副本'),
+            child: const Text('Вернуть копию'),
           ),
         ],
       ),
@@ -180,8 +180,8 @@ class QueuedInputBar extends StatelessWidget {
     final files = asMaps(input['attachments']).length;
     final references = asMaps(input['references']).length;
     return [
-      if (files > 0) '$files 个附件',
-      if (references > 0) '$references 个引用',
+      if (files > 0) 'Вложения: $files',
+      if (references > 0) 'Ссылки: $references',
     ].join(' · ');
   }
 }

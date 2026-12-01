@@ -10,7 +10,7 @@ class FileDiffCard extends StatelessWidget {
   const FileDiffCard({
     super.key,
     required this.files,
-    this.title = '文件变更',
+    this.title = 'Изменения файлов',
     this.running = false,
     this.isAggregate = false,
     this.changes,
@@ -60,7 +60,7 @@ class FileDiffCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${files.length} 个文件',
+                  'Файлы: ${files.length}',
                   style: TextStyle(
                     fontSize: 11,
                     color: colors.onSurfaceVariant,
@@ -72,7 +72,7 @@ class FileDiffCard extends StatelessWidget {
           if (files.isEmpty)
             const Padding(
               padding: EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: Text('等待文件变更内容…', style: TextStyle(fontSize: 12)),
+              child: Text('Ожидание изменений…', style: TextStyle(fontSize: 12)),
             ),
           for (final file in files)
             InkWell(
@@ -111,7 +111,7 @@ class FileDiffCard extends StatelessWidget {
                           ),
                           if (file.previousPath != null)
                             Text(
-                              '原路径：${file.previousPath}',
+                              'Исходный путь: ${file.previousPath}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -121,7 +121,7 @@ class FileDiffCard extends StatelessWidget {
                             ),
                           if (file.operations > 1)
                             Text(
-                              '${file.operations} 次修改记录',
+                              '${file.operations} записей об изменениях',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: colors.onSurfaceVariant,
@@ -245,18 +245,18 @@ class _FileDiffScreenState extends State<FileDiffScreen> {
         title: Text(file.path, style: const TextStyle(fontSize: 14)),
         actions: [
           IconButton(
-            tooltip: _wrap ? '关闭自动换行' : '自动换行',
+            tooltip: _wrap ? 'Отключить перенос строк' : 'Перенос строк',
             isSelected: _wrap,
             onPressed: () => setState(() => _wrap = !_wrap),
             icon: const Icon(Icons.wrap_text),
           ),
           IconButton(
-            tooltip: '复制 Diff',
+            tooltip: 'Копировать изменения',
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: file.diff));
               if (context.mounted) {
                 ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Diff 已复制')));
+                    .showSnackBar(const SnackBar(content: Text('Изменения скопированы')));
               }
             },
             icon: const Icon(Icons.copy_outlined),
@@ -278,10 +278,10 @@ class _FileDiffScreenState extends State<FileDiffScreen> {
                 _Counts(file: file),
                 Text(
                   widget.aggregate
-                      ? '本轮合并 Diff'
+                      ? 'Все изменения за шаг'
                       : file.operations > 1
-                      ? '按时间排列的修改记录'
-                      : '此次文件修改',
+                      ? 'Изменения по времени'
+                      : 'Изменения файла',
                   style: TextStyle(
                     fontSize: 12,
                     color: colors.onSurfaceVariant,
@@ -292,7 +292,7 @@ class _FileDiffScreenState extends State<FileDiffScreen> {
           ),
           Expanded(
             child: file.lines.isEmpty
-                ? const Center(child: Text('Codex 未提供此文件的文本 Diff。'))
+                ? const Center(child: Text('Для файла нет текстового сравнения.'))
                 : LayoutBuilder(
                     builder: (context, constraints) {
                       Widget list(double width) => SizedBox(

@@ -97,7 +97,7 @@ class WebTaskNotifications extends TaskNotificationPlatform {
           if (generation != _generation) return;
           if (_queue.length >= 512) {
             _stop();
-            onWarning?.call('任务提醒积压，请刷新页面以重新同步');
+            onWarning?.call('Уведомления накопились. Обновите страницу для синхронизации');
             return;
           }
           _queue.add((
@@ -144,7 +144,7 @@ class WebTaskNotifications extends TaskNotificationPlatform {
           if (!seen.contains(notice.id)) seen.add(notice.id);
           _saved['seen'] = seen.skip(max(0, seen.length - 256)).toList();
         } else if (data['gap'] == true) {
-          onWarning?.call('部分任务提醒已过期，请打开会话查看最新状态');
+          onWarning?.call('Некоторые уведомления устарели. Откройте чат, чтобы увидеть результат');
         }
         if (generation != _generation) return;
         final separator = frame.id.lastIndexOf(':');
@@ -158,7 +158,7 @@ class WebTaskNotifications extends TaskNotificationPlatform {
         }
       } catch (_) {
         _stop();
-        onWarning?.call('任务通知数据无法读取，请刷新页面重试');
+        onWarning?.call('Не удалось прочитать уведомления. Обновите страницу');
         return;
       }
     }
@@ -331,7 +331,7 @@ class WebTaskNotifications extends TaskNotificationPlatform {
   Future<void> backgroundAccess() async {}
   @override
   Future<void> notificationSettings() async {
-    onWarning?.call('请在浏览器地址栏的网站权限中允许通知；未授权时仍显示页面气泡');
+    onWarning?.call('Разрешите уведомления в настройках сайта. Сейчас они видны только на странице');
   }
 
   void _stop() {

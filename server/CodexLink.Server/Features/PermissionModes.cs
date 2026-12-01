@@ -9,16 +9,16 @@ public static class PermissionModes
     private sealed record Mode(string Id, string Label, string Description, string Profile, string Policy, string Reviewer, string Sandbox);
     private static readonly Mode[] Modes =
     [
-        new("read-only", "只读", "默认只读文件；写入或越过沙箱边界时请求你批准。", ":read-only", "on-request", "user", "read-only"),
-        new("default", "默认", "可读写工作区、运行命令；越过沙箱边界时请求你批准。", ":workspace", "on-request", "user", "workspace-write"),
-        new("auto-review", "自动审查", "保持工作区沙箱；由 Codex 自动审查需要升级权限的请求。", ":workspace", "on-request", "auto_review", "workspace-write"),
-        new("full-access", "完全访问", "关闭沙箱与常规审批，可访问主机文件和网络。仅在信任当前任务时使用。", ":danger-full-access", "never", "user", "danger-full-access")
+        new("read-only", "Только чтение", "Для записи и доступа за пределы изолированной среды требуется ваше разрешение.", ":read-only", "on-request", "user", "read-only"),
+        new("default", "Стандартные", "Можно читать и изменять файлы проекта и выполнять команды. Для выхода за пределы изолированной среды требуется разрешение.", ":workspace", "on-request", "user", "workspace-write"),
+        new("auto-review", "Автопроверка", "Работа в пределах проекта. Система Codex проверяет запросы на дополнительные права.", ":workspace", "on-request", "auto_review", "workspace-write"),
+        new("full-access", "Полный доступ", "Доступны файлы компьютера и сеть без обычных подтверждений и изоляции. Включайте только для доверенных задач.", ":danger-full-access", "never", "user", "danger-full-access")
     ];
 
     public static JsonObject Parameters(string? preset)
     {
         var mode = Modes.FirstOrDefault(m => m.Id == preset)
-            ?? throw new ApiException(400, "invalid_permissions", "请选择只读、默认、自动审查或完全访问。");
+            ?? throw new ApiException(400, "invalid_permissions", "Выберите один из четырёх режимов доступа.");
         return Json.Object(("permissions", mode.Profile), ("approvalPolicy", mode.Policy), ("approvalsReviewer", mode.Reviewer));
     }
 
@@ -41,7 +41,7 @@ public static class PermissionModes
             kind == (m.Sandbox switch { "read-only" => "readOnly", "workspace-write" => "workspaceWrite", _ => "dangerFullAccess" }) &&
             (kind == "dangerFullAccess" || sandbox?["networkAccess"]?.GetValue<bool>() != true) &&
             JsonNode.DeepEquals(policy, JsonValue.Create(m.Policy)) && m.Reviewer == reviewer);
-        return Json.Object(("preset", mode?.Id), ("label", mode?.Label ?? (sandbox is null ? "权限未知" : "自定义权限")),
+        return Json.Object(("preset", mode?.Id), ("label", mode?.Label ?? (sandbox is null ? "Права неизвестны" : "Свои настройки доступа")),
             ("approvalPolicy", policy.Copy()), ("approvalsReviewer", reviewer), ("sandboxPolicy", sandbox.Copy()),
             ("activePermissionProfile", settings?["activePermissionProfile"].Copy()));
     }
@@ -61,7 +61,7 @@ public static class PermissionModes
                 Allows(requirements?["allowedApprovalsReviewers"], mode.Reviewer) &&
                 Allows(requirements?["allowedSandboxModes"], mode.Sandbox);
             options.Add((JsonNode)Json.Object(("id", mode.Id), ("label", mode.Label), ("description", mode.Description),
-                ("allowed", allowed), ("reason", allowed ? null : "当前 Codex 环境或管理策略不允许此权限。")));
+                ("allowed", allowed), ("reason", allowed ? null : "Текущая среда или политика управления запрещает эти права.")));
         }
         return options;
     }

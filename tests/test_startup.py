@@ -34,10 +34,10 @@ class StartupAddressTests(GatewayFixture):
         config['listenUrl'] = f'http://0.0.0.0:{self.port}'
         (self.data/'access-token.txt').write_text(self.token)
 
-    def test_startup_prints_gui_key_and_interface_urls(self):
-        self.until(lambda: 'GUI 登录密钥：' in (self.data/'gateway.log').read_text())
-        output = (self.data/'gateway.log').read_text()
-        self.assertIn('GUI 登录密钥：'+self.token,output)
+    def test_redirected_startup_prints_interface_urls_without_the_key(self):
+        self.until(lambda: 'access-token.txt' in (self.data/'gateway.log').read_text(encoding='utf-8'))
+        output = (self.data/'gateway.log').read_text(encoding='utf-8')
+        self.assertNotIn(self.token, output)
         self.assertIn(self.base+'/',output)
         self.assertNotIn('?token=',output)
         local = lan_address()

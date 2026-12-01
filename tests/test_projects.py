@@ -17,11 +17,11 @@ class ProjectTests(GatewayFixture):
 
     def test_project_creation(self):
         root = self.data/'new workspace'; root.mkdir()
-        body = {'name':'新项目', 'path':str(root), 'requestId':str(uuid.uuid4())}
+        body = {'name':'Новый проект', 'path':str(root), 'requestId':str(uuid.uuid4())}
         code, result, _ = self.request('POST', '/api/projects', body)
         self.assertEqual(code, 201)
         project = result['project']
-        self.assertEqual(project['name'], '新项目')
+        self.assertEqual(project['name'], 'Новый проект')
         self.assertEqual(project['roots'], [{'path':str(root)}])
         self.assertEqual(self.request('POST', '/api/projects', body)[1]['project']['id'], project['id'])
         code, result, _ = self.request('POST', '/api/threads', {'projectId':project['id'], 'path':str(root)})

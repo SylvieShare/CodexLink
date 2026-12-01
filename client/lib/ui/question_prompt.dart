@@ -28,12 +28,12 @@ class QuestionBar extends StatelessWidget {
       return ComposerStatusBar(
         key: const ValueKey('question-bar'),
         icon: Icons.question_answer_outlined,
-        title: '$count 个问题',
+        title: 'Вопросы: $count',
         subtitle: response.questions.first.title,
         onTap: available ? showQuestions : null,
         actions: [
           IconButton(
-            tooltip: response.requestId != null ? '核对提交结果' : '回答问题',
+            tooltip: response.requestId != null ? 'Проверить отправку' : 'Ответить на вопрос',
             onPressed: available ? showQuestions : null,
             icon: Icon(
               response.requestId != null ? Icons.refresh : Icons.reply_rounded,
@@ -90,7 +90,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
             horizontal: 16,
             vertical: 24,
           ),
-          title: const Text('回答 Codex'),
+          title: const Text('Ответить помощнику'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -105,7 +105,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
                     if (!available)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 12),
-                        child: Text('问题已处理或失效，请返回会话查看最新状态。'),
+                        child: Text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'),
                       ),
                     for (final (index, q) in response.questions.indexed) ...[
                       if (q.header.isNotEmpty)
@@ -171,7 +171,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
                                 ? Icons.radio_button_checked
                                 : Icons.radio_button_unchecked,
                           ),
-                          title: const Text('其他回答'),
+                          title: const Text('Другой ответ'),
                           selected: response.selections[q.id] == -1,
                           enabled: editable,
                           onTap: editable
@@ -192,7 +192,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
                           minLines: 1,
                           maxLength: 20000,
                           decoration: const InputDecoration(
-                            labelText: '你的回答',
+                            labelText: 'Ваш ответ',
                             counterText: '',
                           ),
                           onChanged: (text) =>
@@ -213,7 +213,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
                           response.requestId = null;
                           _error = null;
                         }),
-                        child: const Text('已核对记录，确认未发送，重新回答'),
+                        child: const Text('Отправка не состоялась. Ответить ещё раз'),
                       ),
                   ],
                 ),
@@ -223,7 +223,7 @@ class _QuestionDialogState extends State<QuestionDialog> {
           actions: [
             TextButton(
               onPressed: response.busy ? null : () => Navigator.pop(context),
-              child: Text(available ? '稍后回答' : '关闭'),
+              child: Text(available ? 'Ответить позже' : 'Закрыть'),
             ),
             FilledButton(
               onPressed:
@@ -234,10 +234,10 @@ class _QuestionDialogState extends State<QuestionDialog> {
                   : _submit,
               child: Text(
                 response.busy
-                    ? '正在提交…'
+                    ? 'Отправка…'
                     : response.requestId != null
-                    ? '核对提交结果'
-                    : '提交回答',
+                    ? 'Проверить отправку'
+                    : 'Отправить ответ',
               ),
             ),
           ],

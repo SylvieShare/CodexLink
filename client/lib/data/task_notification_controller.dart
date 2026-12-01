@@ -44,7 +44,7 @@ class TaskNotificationController extends ChangeNotifier {
       final value = await platform.configure(base, token, supported);
       if (generation == _generation && !_disposed) settings = value;
     } catch (_) {
-      if (generation == _generation) warning = '通知连接暂不可用，请打开任务通知设置重试';
+      if (generation == _generation) warning = 'Нет связи со службой уведомлений. Откройте настройки и повторите попытку';
     }
     _notify();
   }
@@ -120,7 +120,7 @@ class TaskNotificationController extends ChangeNotifier {
       final result = await action();
       if (generation == _generation && !_disposed) settings = result;
     } catch (_) {
-      if (generation == _generation) warning = '通知设置未能完成，请重试或检查系统设置';
+      if (generation == _generation) warning = 'Не удалось настроить уведомления. Проверьте системные настройки';
     } finally {
       if (generation == _generation) {
         busy = false;
@@ -133,7 +133,7 @@ class TaskNotificationController extends ChangeNotifier {
     try {
       await platform.backgroundAccess();
     } catch (_) {
-      warning = '无法打开后台运行设置，请在系统设置中允许 CodexLink 后台运行';
+      warning = 'Не удалось открыть настройки. Разрешите приложению CodexLink работу в фоне';
       _notify();
     }
   }
@@ -142,7 +142,7 @@ class TaskNotificationController extends ChangeNotifier {
     try {
       await platform.notificationSettings();
     } catch (_) {
-      warning = '无法打开系统通知设置，请手动检查浏览器或系统权限';
+      warning = 'Не удалось открыть настройки уведомлений. Проверьте разрешения браузера или системы';
       _notify();
     }
   }

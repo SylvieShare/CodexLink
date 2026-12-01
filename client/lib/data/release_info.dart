@@ -5,7 +5,7 @@ import 'api_client.dart';
 const releaseRepository = 'SylvieShare/CodexLink';
 const compiledClientVersion = String.fromEnvironment(
   'CODEXLINK_VERSION',
-  defaultValue: '0.2.0',
+  defaultValue: '0.2.1',
 );
 const serverTargets = {
   'linux-x64': 'Linux x64',
@@ -59,7 +59,7 @@ class ServerInstallation {
   factory ServerInstallation.fromJson(JsonMap json) {
     final version = json['version'] as String?;
     if (parseVersion(version) == null) {
-      throw const FormatException('服务端未提供有效版本号');
+      throw const FormatException('Сервер не сообщил версию');
     }
     final target = json['packageTarget'] as String?;
     return ServerInstallation(
@@ -92,7 +92,7 @@ class ReleaseInfo {
         json['prerelease'] != false ||
         version == null ||
         version.isPreRelease) {
-      throw const FormatException('GitHub 未返回有效的正式发布版本');
+      throw const FormatException('Не удалось определить стабильную версию в репозитории');
     }
     final assets = <ReleaseAsset>[];
     for (final item in asMaps(json['assets'])) {

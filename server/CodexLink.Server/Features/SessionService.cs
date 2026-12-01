@@ -134,7 +134,7 @@ public sealed partial class SessionService
             path ??= roots.FirstOrDefault();
             path = HostDirectories.Existing(path);
             if (!roots.Any(r => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)), path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
-                throw new ApiException(400, "invalid_project_root", "工作目录必须是所选 Codex 项目的目录。");
+                throw new ApiException(400, "invalid_project_root", "Рабочая папка должна принадлежать выбранному проекту.");
         }
         var project = _config.ProjectForPath(HostDirectories.Existing(path));
         var parameters = SessionParameters(project);
@@ -145,7 +145,7 @@ public sealed partial class SessionService
         }
         if (!string.IsNullOrWhiteSpace(request.Model)) parameters["model"] = request.Model;
         var response = await _rpc.CallAsync("thread/start", parameters);
-        var id = response?["thread"].String("id") ?? throw new ApiException(502, "invalid_codex_response", "Codex 未返回会话 ID。");
+        var id = response?["thread"].String("id") ?? throw new ApiException(502, "invalid_codex_response", "Помощник не вернул идентификатор чата.");
         var session = new SessionState(project) { Loaded = true, Materialized = false, Permissions = PermissionModes.Read(response) };
         ReadServiceTier(session, response);
         AddSession(id, session);
@@ -158,18 +158,18 @@ public sealed partial class SessionService
         {
             var old = _sessions.Where(s => s.Value.ActiveTurn is null && s.Value.Gate.CurrentCount == 1).OrderBy(s => s.Value.Accessed).FirstOrDefault();
             if (old.Key is not null) _sessions.TryRemove(old.Key, out _);
-            else throw new ApiException(429, "session_capacity", "已加载会话过多。");
+            else throw new ApiException(429, "session_capacity", "Открыто слишком много чатов.");
         }
         _sessions.TryAdd(id, session);
     }
 
     public async Task<ProjectConfig> AuthorizeAsync(string id, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(id) || id.Length > 150) throw new ApiException(400, "invalid_thread", "会话 ID 无效。");
+        if (string.IsNullOrEmpty(id) || id.Length > 150) throw new ApiException(400, "invalid_thread", "Некорректный идентификатор чата.");
         if (!_sessions.TryGetValue(id, out var state))
         {
             var response = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)), cancellationToken);
-            var project = _config.ProjectForPath(response?["thread"].String("cwd") ?? throw new ApiException(404, "thread_not_found", "会话不存在。"));
+            var project = _config.ProjectForPath(response?["thread"].String("cwd") ?? throw new ApiException(404, "thread_not_found", "Чат не найден."));
             AddSession(id, new(project));
             state = _sessions[id];
         }
@@ -182,8 +182,8 @@ public sealed partial class SessionService
 
     private async Task ResumeInsideLockAsync(string id, SessionState session, bool refreshSettings = false)
     {
-        if (session.Archived) throw new ApiException(409, "thread_archived", "会话已归档，请先恢复会话。");
-        if (session.Closed) throw new ApiException(409, "thread_closed", "会话已关闭，请重新打开后继续。");
+        if (session.Archived) throw new ApiException(409, "thread_archived", "Чат в архиве. Сначала восстановите его.");
+        if (session.Closed) throw new ApiException(409, "thread_closed", "Чат закрыт. Откройте его снова.");
         // A refresh must read the runtime's current settings, including changes
         // made by another client while this gateway had no live connection.
         // Newly created empty threads cannot be resumed before their first turn.
@@ -210,7 +210,7 @@ public sealed partial class SessionService
         if (_sessions.Any(s => s.Key != id && s.Value.Project.Id == session.Project.Id &&
             !s.Value.Archived && !(s.Value.Closed && !s.Value.CloseRequested) &&
             (s.Value.ActiveTurn is not null || s.Value.Goal.String("status") == "active")))
-            throw new ApiException(409, "project_busy", "同一项目另有任务或目标正在执行，请先完成或暂停它。");
+            throw new ApiException(409, "project_busy", "В этом проекте уже выполняется задача или цель. Завершите или приостановите её.");
     }
 
     public async Task<JsonObject> SnapshotAsync(string id, bool archived, CancellationToken cancellationToken, bool reopen = false)
@@ -222,14 +222,14 @@ public sealed partial class SessionService
         {
             archived |= session.Archived;
             if (reopen && !archived) { session.Closed = false; session.CloseRequested = false; }
-            session.ControlReason = archived ? "这是已归档会话。恢复后可继续对话或设置 Goal。"
-                : session.Closed ? "此会话已关闭或正在等待卸载，重新打开后可继续。" : null;
+            session.ControlReason = archived ? "Чат в архиве. Восстановите его для отправки сообщений или изменения цели."
+                : session.Closed ? "Чат закрыт или закрывается. Для продолжения откройте его снова." : null;
             if (!archived && !session.Closed)
             {
                 try { await ResumeInsideLockAsync(id, session, refreshSettings: true); }
                 catch (ApiException e) when (e.Code == "codex_rpc_error" && e.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase))
                 {
-                    session.ControlReason = "另一个独立 Codex 进程持有此会话。可查看历史；请先在原客户端释放会话，再同步重试。";
+                    session.ControlReason = "Другой процесс на компьютере управляет этим чатом. История доступна для чтения. Закройте чат в исходном клиенте и обновите его здесь.";
                 }
             }
             var metadata = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)), cancellationToken);
@@ -281,10 +281,10 @@ public sealed partial class SessionService
             var metadata = await _rpc.CallAsync("thread/read", Json.Object(("threadId", id), ("includeTurns", false)));
             var goal = await _rpc.CallAsync("thread/goal/get", Json.Object(("threadId", id)));
             if (session.ActiveTurn is not null || metadata?["thread"]?["status"].String("type") == "active" || goal?["goal"].String("status") == "active")
-                throw new ApiException(409, "thread_busy", "请先结束当前轮次并暂停 Goal，再切换权限。");
+                throw new ApiException(409, "thread_busy", "Завершите текущий шаг и приостановите цельперед сменой прав.");
             var options = await PermissionModes.OptionsAsync(_rpc, session.Project.Path);
             if (!options.Any(o => o.String("id") == request.Preset && o?["allowed"]?.GetValue<bool>() == true))
-                throw new ApiException(403, "permissions_not_allowed", "当前 Codex 环境或管理策略不允许此权限。");
+                throw new ApiException(403, "permissions_not_allowed", "Текущая среда или политика управления запрещает эти права.");
             parameters["threadId"] = id;
             session.PendingPermissionPreset = request.Preset;
             session.SettingsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -292,7 +292,7 @@ public sealed partial class SessionService
             // Settings arrive after the empty response, including for empty threads
             // that have no rollout and therefore cannot be resumed yet.
             try { return await session.SettingsChanged.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
-            catch (TimeoutException) { throw new ApiException(504, "permissions_unconfirmed", "权限更新已提交，但尚未收到 Codex 确认；请同步后核对，不要重复提交。"); }
+            catch (TimeoutException) { throw new ApiException(504, "permissions_unconfirmed", "Права отправлены, но помощник пока не подтвердил их. Обновите состояние."); }
         }
         finally { session.PendingPermissionPreset = null; session.SettingsChanged = null; session.Gate.Release(); }
     }
@@ -328,7 +328,7 @@ public sealed partial class SessionService
     public Task<JsonNode?> SendAsync(string device, string id, string? expectedTurn, SendMessageRequest request, bool automatic = false)
     {
         if (request.Text is null || request.Text.Length > 200_000 || (string.IsNullOrWhiteSpace(request.Text) && (request.AttachmentIds?.Length ?? 0) == 0 && (request.References?.Length ?? 0) == 0))
-            throw new ApiException(400, "invalid_message", "请输入消息或添加附件；正文最多 200,000 字符。");
+            throw new ApiException(400, "invalid_message", "Введите текст или добавьте вложение. Максимальная длина сообщения — 200 000 символов.");
         var fingerprint = id + ":" + (automatic ? "auto" : expectedTurn) + ":" + JsonSerializer.Serialize(request, JsonContext.Default.SendMessageRequest);
         return _operations.RunAsync(device, request.RequestId, fingerprint, async () =>
         {
@@ -344,8 +344,8 @@ public sealed partial class SessionService
                 // Default follow-ups stay in Codex's durable, withdrawable
                 // queue. Explicit send-now uses turn/steer without interrupting.
                 if (automatic) expectedTurn = session.ActiveTurn;
-                if (expectedTurn is null && session.ActiveTurn is not null) throw new ApiException(409, "thread_busy", "任务正在执行，请使用补充指令。");
-                if (expectedTurn is not null && expectedTurn != session.ActiveTurn) throw new ApiException(409, "turn_changed", "当前轮次已结束或改变。草稿已保留，请核对后重新发送。");
+                if (expectedTurn is null && session.ActiveTurn is not null) throw new ApiException(409, "thread_busy", "Задача выполняется. Отправьте уточнение.");
+                if (expectedTurn is not null && expectedTurn != session.ActiveTurn) throw new ApiException(409, "turn_changed", "Шаг завершился или изменился. Черновик сохранён. Проверьте чат перед повторной отправкой.");
                 // Steering an already-running thread must remain available even
                 // when another client has concurrent work in this directory.
                 if (expectedTurn is null) EnsureProjectAvailable(id, session);
@@ -389,9 +389,9 @@ public sealed partial class SessionService
     public async Task<JsonNode?> SetGoalAsync(string id, SetGoalRequest request)
     {
         await AuthorizeAsync(id);
-        if (request.Objective is not null && (string.IsNullOrWhiteSpace(request.Objective) || request.Objective.Length > 4000)) throw new ApiException(400, "invalid_goal", "目标需为 1–4,000 字符。");
-        if (request.Status is not null && request.Status is not ("active" or "paused")) throw new ApiException(400, "invalid_goal_status", "只能手动启用或暂停目标。");
-        if (request.BudgetSpecified && request.TokenBudget is <= 0) throw new ApiException(400, "invalid_budget", "预算必须为正整数。");
+        if (request.Objective is not null && (string.IsNullOrWhiteSpace(request.Objective) || request.Objective.Length > 4000)) throw new ApiException(400, "invalid_goal", "Допустимая длина цели — от 1 до 4000 символов.");
+        if (request.Status is not null && request.Status is not ("active" or "paused")) throw new ApiException(400, "invalid_goal_status", "Цель можно активировать или приостановить.");
+        if (request.BudgetSpecified && request.TokenBudget is <= 0) throw new ApiException(400, "invalid_budget", "Бюджет должен быть целым положительным числом.");
         var session = _sessions[id];
         var projectGate = _projectGates.GetOrAdd(session.Project.Id, _ => new SemaphoreSlim(1, 1));
         await projectGate.WaitAsync();
@@ -441,7 +441,7 @@ public sealed partial class SessionService
             }
             var goal = await GoalAsync(file.ThreadId, CancellationToken.None);
             if (state.ActiveTurn is not null || goal?["goal"] is { } currentGoal && currentGoal.String("status") != "complete")
-                throw new ApiException(409, "attachment_in_use", "任务或未完成的目标仍可能使用附件，请先结束任务并清除目标。");
+                throw new ApiException(409, "attachment_in_use", "Эти файлы могут использоваться задачей. Завершите её и уберите цель перед удалением.");
             await _attachments.DeleteAsync(id, cleanup);
         }
         finally { state.Gate.Release(); }

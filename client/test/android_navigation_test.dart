@@ -15,9 +15,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const title = '导航回归会话';
+const title = 'Проверка навигации';
 const conversationPage = ValueKey('android-conversation-page');
-const draft = '返回操作保留的草稿';
+const draft = 'Черновик после возврата';
 
 http.Response json(Object value) => http.Response(
   jsonEncode(value),
@@ -351,7 +351,7 @@ void main() {
     expect(find.byType(Composer), findsOneWidget);
     expect(c.conversation.draft, draft);
     expect(systemPops, isEmpty);
-    await t.tap(find.byTooltip('会话附件'));
+    await t.tap(find.byTooltip('Вложения чата'));
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     await t.binding.handlePopRoute();

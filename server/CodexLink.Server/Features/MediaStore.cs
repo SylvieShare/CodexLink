@@ -20,9 +20,9 @@ public sealed class MediaStore
 
     public string Get(string id)
     {
-        if (id.Length != 64 || id.Any(c => !char.IsAsciiHexDigit(c))) throw new ApiException(404, "media_missing", "预览不存在。");
+        if (id.Length != 64 || id.Any(c => !char.IsAsciiHexDigit(c))) throw new ApiException(404, "media_missing", "Нет данных для просмотра.");
         var file = Path.Combine(_directory, id);
-        if (!File.Exists(file)) throw new ApiException(404, "media_expired", "预览缓存已清理，请重新同步会话。");
+        if (!File.Exists(file)) throw new ApiException(404, "media_expired", "Кеш просмотра очищен. Обновите чат.");
         return file;
     }
 
@@ -55,7 +55,7 @@ public sealed class MediaStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ApiException)
         {
-            item["mediaError"] = "图片无法预览：文件已失效、格式不支持或超过 32 MiB。";
+            item["mediaError"] = "Не удалось открыть изображение. Проверьте формат, наличие файла и лимит 32 МиБ.";
         }
     }
 

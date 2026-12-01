@@ -51,7 +51,7 @@ public sealed class EventHub(IHostApplicationLifetime application)
 
     public async Task ConnectAsync(HttpContext context)
     {
-        if (!context.WebSockets.IsWebSocketRequest) throw new ApiException(400, "websocket_required", "需要 WebSocket 连接。");
+        if (!context.WebSockets.IsWebSocketRequest) throw new ApiException(400, "websocket_required", "Требуется WebSocket соединение.");
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         var subscriber = new Subscriber();
         var channel = subscriber.Queue;

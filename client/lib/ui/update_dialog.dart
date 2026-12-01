@@ -34,19 +34,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
       final opened =
           await (widget.openLink?.call(uri) ??
               launchUrl(uri, mode: LaunchMode.externalApplication));
-      if (mounted) setState(() => _linkError = opened ? null : '无法打开下载链接，请重试。');
+      if (mounted) setState(() => _linkError = opened ? null : 'Не удалось открыть ссылку на скачивание.');
     } catch (_) {
-      if (mounted) setState(() => _linkError = '无法打开下载链接，请重试。');
+      if (mounted) setState(() => _linkError = 'Не удалось открыть ссылку на скачивание.');
     }
   }
 
   String _comparison(String? current) {
     final release = widget.controller.release;
     final installed = parseVersion(current);
-    if (installed == null || release == null) return '尚未完成版本比较';
-    if (release.version > installed) return '可更新至 v${release.version}';
-    if (release.version < installed) return '当前版本高于最新正式版';
-    return '已是最新版本';
+    if (installed == null || release == null) return 'Версии пока не проверены';
+    if (release.version > installed) return 'Доступна версия v${release.version}';
+    if (release.version < installed) return 'Установленная версия новее стабильной';
+    return 'Установлена последняя версия';
   }
 
   @override
@@ -60,7 +60,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       final appAsset = release?.appAsset(c.client);
       final isWeb = c.client?.isWeb == true;
       return AlertDialog(
-        title: const Text('检查更新'),
+        title: const Text('Проверить обновления'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -71,34 +71,34 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 if (c.checking) ...[
                   const LinearProgressIndicator(),
                   const SizedBox(height: 12),
-                  const Text('正在检查 GitHub Release…'),
+                  const Text('Проверка обновлений…'),
                 ] else if (release != null)
                   Text(
-                    '最新正式版 v${release.version}',
+                    'Последняя стабильная версия v${release.version}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 if (c.releaseError != null) _error(c.releaseError!),
                 const SizedBox(height: 16),
                 Text(
-                  isWeb ? '网页端' : 'App',
+                  isWeb ? 'Веб-приложение' : 'Приложение',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
-                Text('当前版本：${c.client?.version ?? '未知'}'),
+                Text('Установлено: ${c.client?.version ?? 'Неизвестно'}'),
                 Text(_comparison(c.client?.version)),
                 if (c.clientError != null) _error(c.clientError!),
                 if (c.appUpdateAvailable && isWeb)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('网页随服务端一起更新。升级服务端后，刷新页面即可使用新版本。'),
+                    child: Text('Веб-приложение обновляется вместе со шлюзом. После обновления перезагрузите страницу.'),
                   ),
                 if (c.appUpdateAvailable && !isWeb)
                   if (appAsset != null)
-                    _download('下载 App', appAsset)
+                    _download('Скачать приложение', appAsset)
                   else
-                    const Text('此 Release 暂无适用于当前 App 平台的安装包。'),
+                    const Text('Для этой платформы ещё нет установочного файла.'),
                 const Divider(height: 32),
-                Text('服务端', style: Theme.of(context).textTheme.titleSmall),
-                Text('当前版本：${c.server?.version ?? '未知'}'),
+                Text('Шлюз', style: Theme.of(context).textTheme.titleSmall),
+                Text('Установлено: ${c.server?.version ?? 'Неизвестно'}'),
                 if (c.server?.target != null)
                   Text(serverTargets[c.server!.target]!),
                 Text(_comparison(c.server?.version)),
@@ -106,12 +106,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 if (c.serverUpdateAvailable) ...[
                   if (c.server?.target == null &&
                       c.server?.platform == null) ...[
-                    const Text('旧服务端未提供平台信息，请选择电脑的系统和架构。'),
+                    const Text('Шлюз не сообщил платформу. Выберите систему и архитектуру компьютера.'),
                     DropdownButton<String>(
                       key: const ValueKey('server-update-platform'),
                       isExpanded: true,
                       value: _selectedTarget,
-                      hint: const Text('选择服务端平台'),
+                      hint: const Text('Выбрать платформу шлюза'),
                       items: serverTargets.entries
                           .map(
                             (e) => DropdownMenuItem(
@@ -125,25 +125,25 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     ),
                   ],
                   if (serverAsset != null)
-                    _download('下载服务端', serverAsset)
+                    _download('Скачать шлюз', serverAsset)
                   else if (target != null)
-                    const Text('此 Release 暂无对应服务端平台的安装包。'),
+                    const Text('Для этой платформы ещё нет сборки шлюза.'),
                   if (target == null && c.server?.platform != null)
                     Text(
-                      '此 Release 暂无 ${c.server!.platform} ${c.server!.architecture ?? ''} 服务端安装包。',
+                      'Нет сборки шлюза для ${c.server!.platform} ${c.server!.architecture ?? ''}.',
                     ),
                 ],
                 const Divider(height: 32),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('自动检查更新'),
-                  subtitle: const Text('连接与返回前台时检查，间隔 6 小时'),
+                  title: const Text('Автоматическая проверка обновлений'),
+                  subtitle: const Text('При подключении и возврате в приложение, не чаще раза в 6 ч.'),
                   value: c.automatic,
                   onChanged: (value) => unawaited(c.setAutomatic(value)),
                 ),
                 if (c.checkedAt != null)
                   Text(
-                    '上次成功检查：${_time(c.checkedAt!)}',
+                    'Последняя успешная проверка: ${_time(c.checkedAt!)}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 if (_linkError != null) _error(_linkError!),
@@ -152,7 +152,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   TextButton.icon(
                     onPressed: () => _open(release.page),
                     icon: const Icon(Icons.open_in_new, size: 16),
-                    label: const Text('查看 GitHub Release'),
+                    label: const Text('Открыть страницу выпуска'),
                   ),
               ],
             ),
@@ -161,13 +161,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
+            child: const Text('Закрыть'),
           ),
           FilledButton.tonal(
             onPressed: c.checking
                 ? null
                 : () => unawaited(c.check(manual: true)),
-            child: const Text('重新检查'),
+            child: const Text('Проверить снова'),
           ),
         ],
       );

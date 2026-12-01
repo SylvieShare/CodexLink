@@ -21,7 +21,7 @@ http.Response json(Object value, [int status = 200]) => http.Response(
 JsonMap queued({String id = 'queued-1'}) => {
   'id': id,
   'clientUserMessageId': 'codexlink-queue-text-original',
-  'text': '保留待发送内容',
+  'text': 'Сохранить сообщение в очереди',
   'references': [
     {'type': 'file', 'name': 'notes.txt', 'path': '/work/notes.txt'},
   ],
@@ -85,22 +85,22 @@ void main() {
           ),
         ),
       );
-      await t.enterText(find.byType(TextField), '默认先排队');
+      await t.enterText(find.byType(TextField), 'Добавить в очередь');
       await t.pump();
-      await t.tap(find.text('补充'));
+      await t.tap(find.text('Дополнить'));
       await t.pumpAndSettle();
       expect(posts.single.url.path, '/api/threads/t/input');
       expect(c.acceptedSteers, isEmpty);
-      expect(find.text('待发送 · 本轮结束后发送'), findsOneWidget);
-      expect(find.byTooltip('立即 steer').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('撤回').hitTestable(), findsOneWidget);
-      await t.tap(find.byTooltip('立即 steer'));
+      expect(find.text('К отправке · Отправить после текущего шага'), findsOneWidget);
+      expect(find.byTooltip('Уточнить сейчас').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Отозвать').hitTestable(), findsOneWidget);
+      await t.tap(find.byTooltip('Уточнить сейчас'));
       await t.pumpAndSettle();
       expect(posts.last.url.path, '/api/threads/t/queue/queued-1/send');
       expect(jsonDecode(posts.last.body)['expectedTurnId'], 'running');
       expect(posts, hasLength(2));
       expect(c.queuedInputs, isEmpty);
-      expect(find.byTooltip('撤回'), findsNothing);
+      expect(find.byTooltip('Отозвать'), findsNothing);
       expect(t.takeException(), isNull);
     },
   );
@@ -124,7 +124,7 @@ void main() {
             ..threadId = 't'
             ..automaticInputSupported = true
             ..queueSupported = true
-            ..draft = '自动选择发送时机';
+            ..draft = 'Выбрать время отправки автоматически';
       addTearDown(c.dispose);
       // The UI may still look idle while the runtime has an active turn.
       expect(await c.send(), isTrue);
@@ -144,7 +144,7 @@ void main() {
       });
       expect(c.acceptedSteers, isEmpty);
       c.activeTurnId = 'native-running';
-      c.draft = '手动排到本轮结束';
+      c.draft = 'Отправить после текущего шага';
       expect(await c.send(queue: true), isTrue);
       expect(posts.last.url.path, '/api/threads/t/queue');
       expect(c.acceptedSteers, isEmpty);
@@ -244,19 +244,19 @@ void main() {
             ..threadId = 't'
             ..activeTurnId = 'running'
             ..queueSupported = true
-            ..draft = '保留待发送内容';
+            ..draft = 'Сохранить сообщение в очереди';
       addTearDown(c.dispose);
       expect(await c.send(queue: true), isTrue);
       await c.refreshQueue();
       expect(posts.single.url.path, '/api/threads/t/queue');
       expect(c.draft, isEmpty);
-      expect(c.queuedInputs.single['text'], '保留待发送内容');
-      c.draft = '正在编辑的新草稿';
+      expect(c.queuedInputs.single['text'], 'Сохранить сообщение в очереди');
+      c.draft = 'Новый черновик';
       c.references = [
         {'type': 'skill', 'name': 'existing', 'path': '/work/SKILL.md'},
       ];
       await c.actOnQueuedInput(c.queuedInputs.single, sendNow: false);
-      expect(c.draft, '正在编辑的新草稿\n保留待发送内容');
+      expect(c.draft, 'Новый черновик\nСохранить сообщение в очереди');
       expect(c.references.map((r) => r['name']), ['existing', 'notes.txt']);
       expect(c.uploads.single.uploaded?['id'], 'file');
       expect(c.uploads.single.file.name, 'photo.png');
@@ -306,16 +306,16 @@ void main() {
       final first = make()
         ..threadId = 't'
         ..activeTurnId = 'running'
-        ..draft = '独立草稿';
+        ..draft = 'Отдельный черновик';
       await first.actOnQueuedInput(queued(), sendNow: true);
       expect(jsonDecode(posts.single.body)['expectedTurnId'], 'running');
       expect(first.pendingQueueAction, isNotNull);
-      expect(first.draft, '独立草稿');
+      expect(first.draft, 'Отдельный черновик');
       first.dispose();
       final second = make();
       addTearDown(second.dispose);
       await second.select('t');
-      expect(second.pendingQueueAction?['submission']['text'], '保留待发送内容');
+      expect(second.pendingQueueAction?['submission']['text'], 'Сохранить сообщение в очереди');
       await second.reconcileQueueAction();
       expect(second.pendingQueueAction, isNotNull);
       accepted = true;
@@ -363,7 +363,7 @@ void main() {
     expect(c.draft, 'existing');
     await c.reconcileQueueAction();
     await c.reconcileQueueAction();
-    expect(c.draft, 'existing\n保留待发送内容');
+    expect(c.draft, 'existing\nСохранить сообщение в очереди');
     expect(c.uploads, hasLength(1));
     expect(posts, 1);
   });
@@ -494,20 +494,20 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.byTooltip('撤回'));
+    await t.tap(find.byTooltip('Отозвать'));
     await t.pumpAndSettle();
     final field = find.byType(TextField);
     expect(
       t.widget<TextField>(field).controller!.text,
-      'existing draft\n保留待发送内容',
+      'existing draft\nСохранить сообщение в очереди',
     );
-    await t.enterText(field, 'existing draft\n保留待发送内容\n继续编辑');
-    await t.tap(find.byTooltip('本轮结束后发送'));
+    await t.enterText(field, 'existing draft\nСохранить сообщение в очереди\nПродолжить редактирование');
+    await t.tap(find.byTooltip('Отправить после текущего шага'));
     await t.pumpAndSettle();
     expect(posts.last.url.path, '/api/threads/t/queue');
     expect(
       jsonDecode(posts.last.body)['text'],
-      'existing draft\n保留待发送内容\n继续编辑',
+      'existing draft\nСохранить сообщение в очереди\nПродолжить редактирование',
     );
     expect(t.widget<TextField>(field).controller!.text, isEmpty);
     expect(t.takeException(), isNull);
@@ -529,17 +529,17 @@ void main() {
       addTearDown(a.dispose);
       final c = a.conversation
         ..threadId = 't'
-        ..thread = {'preview': '三栏布局'}
+        ..thread = {'preview': 'Три колонки'}
         ..activeTurnId = 'running'
         ..queueSupported = true
         ..acceptedSteers = [
           {
             'id': 'accepted-preview',
             'turnId': 'running',
-            'text': '这条补充等待 Codex 处理',
+            'text': 'Уточнение ожидает Codex обработки',
           },
         ]
-        ..goal = {'objective': '同时保留三个提示栏', 'status': 'active'}
+        ..goal = {'objective': 'Показать три панели', 'status': 'active'}
         ..queuedInputs = [queued(), queued(id: 'second')];
       c.items.add(
         ConversationItem('question', 'running', {
@@ -547,8 +547,8 @@ void main() {
           'type': 'agentMessage',
           'questions': [
             {
-              'question': '选择实现方案？',
-              'options': ['推荐方案', '备选方案'],
+              'question': 'Какой вариант реализации выбрать?',
+              'options': ['Рекомендуемый вариант', 'Другой вариант'],
             },
           ],
         }),
@@ -587,12 +587,12 @@ void main() {
         await t.ensureVisible(field);
         await t.pump(const Duration(milliseconds: 200));
         expect(field.hitTestable(), findsOneWidget);
-        await t.ensureVisible(find.byTooltip('撤回').last);
+        await t.ensureVisible(find.byTooltip('Отозвать').last);
         await t.pump(const Duration(milliseconds: 200));
-        expect(find.byTooltip('撤回').last.hitTestable(), findsOneWidget);
-        await t.ensureVisible(find.byTooltip('同步补充指令状态'));
+        expect(find.byTooltip('Отозвать').last.hitTestable(), findsOneWidget);
+        await t.ensureVisible(find.byTooltip('Проверить состояние уточнения'));
         await t.pump(const Duration(milliseconds: 200));
-        expect(find.byTooltip('同步补充指令状态').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Проверить состояние уточнения').hitTestable(), findsOneWidget);
         expect(
           t.getRect(find.byKey(const ValueKey('composer-status-bars'))).bottom,
           lessThanOrEqualTo(t.getRect(find.byType(Composer)).top + .1),

@@ -46,7 +46,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
         }
         // A disconnected phone cancels only its wait, never shared startup.
         if (!await startup.WaitAsync(cancellationToken))
-            throw new ApiException(503, "codex_unavailable", StartupError ?? "共享 Codex 尚未就绪，请重试。");
+            throw new ApiException(503, "codex_unavailable", StartupError ?? "Служба на компьютере ещё не готова. Повторите попытку.");
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -96,7 +96,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
                     {
                         failures++;
                         StartupError = exception is ApiException ? exception.Message :
-                            "共享 Codex 连接或启动失败，请检查主机上的 CLI 版本、运行账号和共享服务后重试。";
+                            "Не удалось подключиться к службе на компьютере. Проверьте установленную версию и аккаунт.";
                         logger.LogWarning("Codex runtime unavailable ({Kind}), attempt {Attempt}/5", exception.GetType().Name, failures);
                     }
                     finally
@@ -108,7 +108,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
                             if (_startup.Task.IsCompleted) _startup = NewStartup();
                         }
                         _transport = null;
-                        foreach (var pending in _pending.Values) pending.TrySetException(new ApiException(503, "codex_disconnected", "Codex 连接已断开，操作结果可能未知。"));
+                        foreach (var pending in _pending.Values) pending.TrySetException(new ApiException(503, "codex_disconnected", "Связь с помощником потеряна. Проверьте результат операции."));
                         _pending.Clear();
                         _approvals.Clear();
                         _textOffsets.Clear();
@@ -150,7 +150,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
 
     private async Task<JsonNode?> CallCoreAsync(string method, JsonNode? parameters, CancellationToken cancellationToken)
     {
-        if (_pending.Count >= 128) throw new ApiException(429, "rpc_busy", "在途请求过多，请稍后重试。");
+        if (_pending.Count >= 128) throw new ApiException(429, "rpc_busy", "Слишком много запросов. Повторите позже.");
         var id = Interlocked.Increment(ref _id);
         var pending = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = pending;
@@ -162,7 +162,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
             return await pending.Task.WaitAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { throw new ApiException(504, "rpc_timeout", "Codex 响应超时；请核对会话状态，不要重复提交任务。"); }
+        { throw new ApiException(504, "rpc_timeout", "Помощник не ответил вовремя. Проверьте чат перед повторной отправкой."); }
         finally { _pending.TryRemove(id, out _); }
     }
 
@@ -171,7 +171,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
         await _write.WaitAsync(cancellationToken);
         try
         {
-            var transport = _transport ?? throw new ApiException(503, "codex_unavailable", "Codex 连接不可用。");
+            var transport = _transport ?? throw new ApiException(503, "codex_unavailable", "Нет связи с помощником.");
             await transport.SendAsync(Json.Compact(message), cancellationToken);
         }
         finally { _write.Release(); }
@@ -190,7 +190,7 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
                 if (_pending.TryRemove(id, out var pending))
                 {
                     if (message["error"] is { } error)
-                        pending.TrySetException(new ApiException(409, "codex_rpc_error", error.String("message") ?? "Codex 拒绝了操作。"));
+                        pending.TrySetException(new ApiException(409, "codex_rpc_error", error.String("message") ?? "Помощник отклонил действие."));
                     else pending.TrySetResult(message["result"].Copy());
                 }
                 continue;
@@ -264,10 +264,10 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
         await _write.WaitAsync();
         try
         {
-            if (!_approvals.TryGetValue(id, out var approval)) throw new ApiException(409, "approval_expired", "请求已处理或失效。");
+            if (!_approvals.TryGetValue(id, out var approval)) throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
             if (approval.String("method") == "item/tool/requestUserInput") ValidateAnswers(approval["params"], result);
-            var transport = _transport ?? throw new ApiException(503, "codex_unavailable", "Codex 连接不可用。");
-            if (!_approvals.TryRemove(id, out _)) throw new ApiException(409, "approval_expired", "请求已处理或失效。");
+            var transport = _transport ?? throw new ApiException(503, "codex_unavailable", "Нет связи с помощником.");
+            if (!_approvals.TryRemove(id, out _)) throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
             // A failed write may already have reached Codex; do not offer a blind retry.
             try { await transport.SendAsync(Json.Compact(Json.Object(("id", approval["rpcId"].Copy()), ("result", result))), CancellationToken.None); }
             finally { PublishApproval("approval/resolved", Json.Object(("id", id))); }
@@ -279,17 +279,17 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
     {
         if (parameters?["questions"] is not JsonArray { Count: > 0 } questions || result["answers"] is not JsonObject answers ||
             answers.Count != questions.Count)
-            throw new ApiException(400, "invalid_answers", "请回答每个问题。");
+            throw new ApiException(400, "invalid_answers", "Ответьте на каждый вопрос.");
         foreach (var question in questions)
         {
             var questionId = question.String("id");
             if (questionId is null || answers[questionId] is not JsonObject response || response["answers"] is not JsonArray { Count: 1 } values ||
                 values[0] is not JsonValue value || !value.TryGetValue<string>(out var answer) ||
                 string.IsNullOrWhiteSpace(answer) || answer.Length > 20_000)
-                throw new ApiException(400, "invalid_answers", "每个问题需要一个非空回答，最多 20,000 字符。");
+                throw new ApiException(400, "invalid_answers", "На каждый вопрос нужен ответ длиной до 20 000 символов.");
             if (question?["options"] is JsonArray { Count: > 0 } options && question?["isOther"]?.GetValue<bool>() != true &&
                 !options.Any(o => o.String("label") == answer))
-                throw new ApiException(400, "invalid_answers", "请从问题提供的选项中选择回答。");
+                throw new ApiException(400, "invalid_answers", "Выберите один из предложенных ответов.");
         }
     }
 

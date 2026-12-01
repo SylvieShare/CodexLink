@@ -88,7 +88,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
 
     public TaskNoticeBatch Read(string? epoch, long? after)
     {
-        if (after < 0) throw new ApiException(400, "invalid_notification_cursor", "通知游标无效。");
+        if (after < 0) throw new ApiException(400, "invalid_notification_cursor", "Некорректный указатель уведомлений.");
         lock (_gate)
         {
             var retained = _history.Where(n => DateTimeOffset.UtcNow - n.CompletedAt <= Retention).ToArray();
@@ -107,7 +107,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
         if (context.Request.Query.TryGetValue("after", out var after))
         {
             if (!long.TryParse(after, out var value) || value < 0)
-                throw new ApiException(400, "invalid_notification_cursor", "通知游标无效。");
+                throw new ApiException(400, "invalid_notification_cursor", "Некорректный указатель уведомлений.");
             cursor = value;
         }
         // EventSource sends this header automatically when its TCP connection
@@ -117,7 +117,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
         {
             var parts = lastId.Split(':', 2);
             if (parts.Length != 2 || !Guid.TryParseExact(parts[0], "N", out _) || !long.TryParse(parts[1], out var value) || value < 0)
-                throw new ApiException(400, "invalid_notification_cursor", "通知游标无效。");
+                throw new ApiException(400, "invalid_notification_cursor", "Некорректный указатель уведомлений.");
             epoch = parts[0];
             cursor = value;
         }

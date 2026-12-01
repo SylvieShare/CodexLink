@@ -34,7 +34,7 @@ class PermissionTests(GatewayFixture):
         self.assertEqual(code, 200)
         current = snapshot['permissions']
         self.assertIsNone(current['preset'])
-        self.assertEqual(current['label'], '自定义权限')
+        self.assertEqual(current['label'], 'Свои настройки доступа')
         self.assertEqual(current['activePermissionProfile']['id'], 'custom-profile')
         self.assertTrue(current['sandboxPolicy']['networkAccess'])
         self.assertEqual(self.request('GET', '/api/threads/outside/permissions')[1]['current'], current)

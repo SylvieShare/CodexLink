@@ -54,9 +54,7 @@ def publish_musl(rid, publish, version, web):
     source.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / 'server/CodexLink.Server', source / 'server/CodexLink.Server',
                     dirs_exist_ok=True, ignore=shutil.ignore_patterns('bin', 'obj'))
-    settings = json.loads((ROOT / 'global.json').read_text())
-    settings['sdk']['version'] = '10.0.402'  # SDK in the pinned Alpine image
-    (source / 'global.json').write_text(json.dumps(settings, indent=2) + '\n')
+    shutil.copyfile(ROOT / 'global.json', source / 'global.json')
     cache = ROOT / '.local' / ('musl-nuget-' + arch)
     cache.mkdir(parents=True, exist_ok=True)
     publish.mkdir(parents=True, exist_ok=True)
@@ -105,7 +103,6 @@ def package_server(rid, publish, output, version, use_upx, web=None):
         # signing material out of the release even when present in the workspace.
         for source, target in [
             ('deploy/README.md', 'README.md'),
-            ('deploy/README.zh-CN.md', 'README.zh-CN.md'),
             ('deploy/config.example.json', 'config.example.json'),
             ('deploy/devices.example.json', 'devices.example.json'),
             ('deploy/access-token.example.txt', 'access-token.example.txt'),

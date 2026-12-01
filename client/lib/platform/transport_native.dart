@@ -84,7 +84,7 @@ Future<void> downloadFile(Uri uri, String? token, String name) async {
     );
     if (response.statusCode != 200) {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      throw Exception(body['detail'] ?? '下载失败');
+      throw Exception(body['detail'] ?? 'Не удалось скачать файл');
     }
     await FilePicker.saveFile(fileName: name, bytes: response.bodyBytes);
   } finally {

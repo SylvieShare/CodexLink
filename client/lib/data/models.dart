@@ -77,20 +77,36 @@ class TokenUsage {
 
 String compactNumber(num? value) {
   if (value == null) return '—';
-  if (value >= 1000000000) return '${(value / 1000000000).toStringAsFixed(1)}B';
-  if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
-  if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}K';
-  return value.toString();
+  String short(num factor, String suffix) {
+    final n = (value / factor).toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return '${n.replaceAll('.', ',')} $suffix';
+  }
+  if (value >= 1000000000) return short(1000000000, 'млрд');
+  if (value >= 1000000) return short(1000000, 'млн');
+  if (value >= 1000) return short(1000, 'тыс.');
+  return value.toString().replaceAll('.', ',');
 }
 
+String reasoningLabel(String? value) => switch (value) {
+  'none' => 'Без рассуждений',
+  'minimal' => 'Минимальная',
+  'low' => 'Низкая',
+  'medium' => 'Средняя',
+  'high' => 'Высокая',
+  'xhigh' => 'Очень высокая',
+  'max' => 'Максимальная',
+  'ultra' => 'Предельная',
+  _ => 'По умолчанию',
+};
+
 String goalStatus(String? value) => switch (value) {
-  'active' => '进行中',
-  'paused' => '已暂停',
-  'blocked' => '等待处理',
-  'usageLimited' => '额度受限',
-  'budgetLimited' => '预算已用完',
-  'complete' => '已完成',
-  _ => '未知状态',
+  'active' => 'В работе',
+  'paused' => 'Приостановлено',
+  'blocked' => 'В очереди',
+  'usageLimited' => 'Достигнут лимит',
+  'budgetLimited' => 'Бюджет исчерпан',
+  'complete' => 'Завершено',
+  _ => 'Состояние неизвестно',
 };
 
 String threadTitle(JsonMap thread) {
@@ -98,30 +114,30 @@ String threadTitle(JsonMap thread) {
   if (name != null && name.isNotEmpty) return name;
   final raw = (thread['preview'] as String? ?? '').trim();
   final text = raw
-      .split(RegExp(r'用户为本条消息上传了以下附件|<codexlink_attachments>'))
+      .split(RegExp(r'К сообщению приложены следующие файлы|\u7528\u6237\u4e3a\u672c\u6761\u6d88\u606f\u4e0a\u4f20\u4e86\u4ee5\u4e0b\u9644\u4ef6|<codexlink_attachments>'))
       .first
       .trim();
   return text.isNotEmpty
       ? text
       : raw.isNotEmpty
-      ? '附件消息'
-      : '新会话';
+      ? 'Сообщение с вложением'
+      : 'Новый чат';
 }
 
 String threadLocation(JsonMap thread) {
   final path = (thread['cwd'] as String? ?? '').replaceAll('\\', '/');
   final parts = path.split('/').where((p) => p.isNotEmpty);
-  return parts.isEmpty ? '本机' : parts.last;
+  return parts.isEmpty ? 'На компьютере' : parts.last;
 }
 
 String threadSourceLabel(JsonMap thread) {
   final source = thread['source'];
-  if (source is Map) return '子任务';
+  if (source is Map) return 'Подзадача';
   return switch (source) {
-    'cli' => 'CLI',
-    'vscode' => 'VS Code',
-    'exec' => 'Exec',
-    'appServer' => 'App',
-    _ => 'Codex',
+    'cli' => 'Терминал',
+    'vscode' => 'Редактор',
+    'exec' => 'Команда',
+    'appServer' => 'Приложение',
+    _ => 'Помощник',
   };
 }

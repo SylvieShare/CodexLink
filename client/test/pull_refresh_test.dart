@@ -61,7 +61,7 @@ void main() {
       });
       c.threads = List.generate(
         scenario.count,
-        (i) => {'id': 'old-$i', 'preview': '旧会话'},
+        (i) => {'id': 'old-$i', 'preview': 'Старый чат'},
       );
       await showHome(t, c);
       await t.pumpAndSettle();
@@ -74,14 +74,14 @@ void main() {
       pending.complete(
         response({
           'data': [
-            {'id': 'new', 'preview': '新会话'},
+            {'id': 'new', 'preview': 'Новый чат'},
           ],
           'nextCursor': null,
         }),
       );
       await t.pumpAndSettle();
-      expect(find.text('新会话'), findsOneWidget);
-      expect(find.text('旧会话'), findsNothing);
+      expect(find.text('Новый чат'), findsOneWidget);
+      expect(find.text('Старый чат'), findsNothing);
       expect(find.byType(RefreshProgressIndicator), findsNothing);
       expect(t.takeException(), isNull);
     });
@@ -100,15 +100,15 @@ void main() {
           : freshPage.future;
     });
     c.projects = [
-      {'id': 'project', 'name': '筛选项目'},
+      {'id': 'project', 'name': 'Фильтр проектов'},
     ];
     c.projectId = 'project';
-    c.threadSearch = '匹配';
+    c.threadSearch = 'Совпадение';
     c.archivedThreads = true;
     c.threadCursor = 'old-cursor';
-    c.threads = List.generate(30, (i) => {'id': 'old-$i', 'preview': '旧列表 $i'});
+    c.threads = List.generate(30, (i) => {'id': 'old-$i', 'preview': 'Предыдущий список $i'});
     c.conversation.threadId = 'old-0';
-    c.conversation.setDraft('保留的草稿');
+    c.conversation.setDraft('Сохранённый черновик');
     await showHome(t, c);
     final loadingOldPage = c.loadThreads(more: true);
     await t.pump();
@@ -117,10 +117,10 @@ void main() {
     expect(calls, hasLength(2));
     expect(calls.last.url.queryParameters, {
       'projectId': 'project',
-      'search': '匹配',
+      'search': 'Совпадение',
       'archived': 'true',
     });
-    expect(find.text('旧列表 0'), findsOneWidget);
+    expect(find.text('Предыдущий список 0'), findsOneWidget);
     // A second gesture while awaiting the first refresh does not send another request.
     await pull(t);
     expect(calls, hasLength(2));
@@ -128,18 +128,18 @@ void main() {
       response({
         'data': List.generate(
           30,
-          (i) => {'id': 'new-$i', 'preview': '刷新结果 $i'},
+          (i) => {'id': 'new-$i', 'preview': 'Обновлённый результат $i'},
         ),
         'nextCursor': 'fresh-cursor',
       }),
     );
     await t.pumpAndSettle();
-    expect(find.text('刷新结果 0'), findsOneWidget);
-    expect(find.text('旧列表 0'), findsNothing);
+    expect(find.text('Обновлённый результат 0'), findsOneWidget);
+    expect(find.text('Предыдущий список 0'), findsNothing);
     oldPage.complete(
       response({
         'data': [
-          {'id': 'stale', 'preview': '过期分页'},
+          {'id': 'stale', 'preview': 'Устаревшая страница'},
         ],
         'nextCursor': 'stale-cursor',
       }),
@@ -150,10 +150,10 @@ void main() {
     expect(c.threads.any((thread) => thread['id'] == 'stale'), isFalse);
     expect(c.threadCursor, 'fresh-cursor');
     expect(c.projectId, 'project');
-    expect(c.threadSearch, '匹配');
+    expect(c.threadSearch, 'Совпадение');
     expect(c.archivedThreads, isTrue);
     expect(c.conversation.threadId, 'old-0');
-    expect(c.conversation.draft, '保留的草稿');
+    expect(c.conversation.draft, 'Сохранённый черновик');
     expect(t.takeException(), isNull);
   });
 
@@ -162,29 +162,29 @@ void main() {
     final c = ready((r) async {
       calls++;
       return calls == 1
-          ? response({'message': '刷新暂不可用'}, status: 503)
+          ? response({'message': 'Обновление недоступно'}, status: 503)
           : response({
               'data': [
-                {'id': 'new', 'preview': '重试后的会话'},
+                {'id': 'new', 'preview': 'Чат после повтора'},
               ],
               'nextCursor': null,
             });
     });
     c.threads = [
-      {'id': 'old', 'preview': '保留旧会话'},
+      {'id': 'old', 'preview': 'Сохранённый чат'},
     ];
     await showHome(t, c);
     await pull(t);
     await t.pumpAndSettle();
     expect(calls, 1);
-    expect(find.text('保留旧会话'), findsOneWidget);
+    expect(find.text('Сохранённый чат'), findsOneWidget);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.byType(RefreshProgressIndicator), findsNothing);
     await pull(t);
     await t.pumpAndSettle();
     expect(calls, 2);
-    expect(find.text('重试后的会话'), findsOneWidget);
-    expect(find.text('保留旧会话'), findsNothing);
+    expect(find.text('Чат после повтора'), findsOneWidget);
+    expect(find.text('Сохранённый чат'), findsNothing);
     expect(c.threadListError, isNull);
     expect(t.takeException(), isNull);
   });

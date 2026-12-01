@@ -106,7 +106,7 @@ void main() {
     await f.c.check();
     expect(f.c.appUpdateAvailable, isFalse);
     expect(f.c.serverUpdateAvailable, isTrue);
-    expect(f.c.notice.value, '服务端有新版本 v0.2.0');
+    expect(f.c.notice.value, 'Доступно обновление 0.2.0 · Шлюз');
     expect(f.c.client!.version, '0.2.0');
     expect(f.c.server!.version, '0.1.8');
     f.identity = () async =>
@@ -116,7 +116,7 @@ void main() {
     await f.c.check(manual: true);
     expect(f.c.appUpdateAvailable, isTrue);
     expect(f.c.serverUpdateAvailable, isFalse);
-    expect(f.c.notice.value, 'App有新版本 v0.2.0');
+    expect(f.c.notice.value, 'Доступно обновление 0.2.0 · Приложение');
     expect(f.c.server!.target, 'windows-arm64');
     expect(
       f.gatewayCalls.every(
@@ -277,7 +277,7 @@ void main() {
     final f = UpdatesFixture();
     await f.c.check();
     expect(f.c.hasUpdate, isTrue);
-    expect(f.c.notice.value, 'App、服务端有新版本 v0.2.0');
+    expect(f.c.notice.value, 'Доступно обновление 0.2.0 · Приложение, Шлюз');
     final firstCheck = f.c.checkedAt;
     var notices = 0;
     f.c.notice.addListener(() => notices++);
@@ -353,7 +353,7 @@ void main() {
       f.gateway = (_) async => json({'detail': 'expired'}, 401);
       await f.c.check();
       expect(f.c.server, isNull);
-      expect(f.c.serverError, contains('服务端'));
+      expect(f.c.serverError, contains('версию шлюза'));
       expect(f.gatewayCalls, hasLength(1));
       expect(f.c.appUpdateAvailable, isTrue);
       expect(f.c.serverUpdateAvailable, isFalse);
@@ -365,7 +365,7 @@ void main() {
     f.identity = () async => throw PlatformException(code: 'missing');
     await f.c.check();
     expect(f.c.client, isNull);
-    expect(f.c.clientError, contains('App'));
+    expect(f.c.clientError, contains('версию приложения'));
     expect(f.c.serverUpdateAvailable, isTrue);
     expect(f.c.appUpdateAvailable, isFalse);
   });
@@ -477,18 +477,18 @@ void main() {
         ),
       ),
     );
-    expect(find.text('当前版本：0.1.9'), findsOneWidget);
-    expect(find.text('当前版本：0.1.8'), findsOneWidget);
-    expect(find.text('最新正式版 v0.2.0'), findsOneWidget);
-    await t.tap(find.text('下载 App'));
-    await t.ensureVisible(find.text('下载服务端'));
-    await t.tap(find.text('下载服务端'));
+    expect(find.text('Установлено: 0.1.9'), findsOneWidget);
+    expect(find.text('Установлено: 0.1.8'), findsOneWidget);
+    expect(find.text('Последняя стабильная версия v0.2.0'), findsOneWidget);
+    await t.tap(find.text('Скачать приложение'));
+    await t.ensureVisible(find.text('Скачать шлюз'));
+    await t.tap(find.text('Скачать шлюз'));
     expect(opened.map((u) => u.toString()), [
       'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-android-arm64-v8a.apk',
       'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-linux-x64.tar.gz',
     ]);
     final calls = f.githubCalls.length;
-    await t.tap(find.text('重新检查'));
+    await t.tap(find.text('Проверить снова'));
     await t.pumpAndSettle();
     expect(f.githubCalls.length, calls + 1);
     expect(t.takeException(), isNull);
@@ -513,14 +513,14 @@ void main() {
         ),
       ),
     );
-    expect(find.text('下载服务端'), findsNothing);
+    expect(find.text('Скачать шлюз'), findsNothing);
     await t.ensureVisible(find.byKey(const ValueKey('server-update-platform')));
     await t.tap(find.byKey(const ValueKey('server-update-platform')));
     await t.pumpAndSettle();
     await t.tap(find.text('Windows ARM64').last);
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('下载服务端'));
-    await t.tap(find.text('下载服务端'));
+    await t.ensureVisible(find.text('Скачать шлюз'));
+    await t.tap(find.text('Скачать шлюз'));
     expect(
       opened.toString(),
       'https://github.com/SylvieShare/CodexLink/releases/download/v0.2.0/CodexLink-v0.2.0-windows-arm64.zip',
@@ -541,10 +541,10 @@ void main() {
         home: Scaffold(body: UpdateDialog(controller: f.c)),
       ),
     );
-    expect(find.text('网页端'), findsOneWidget);
-    expect(find.textContaining('刷新页面即可'), findsOneWidget);
-    expect(find.text('下载 App'), findsNothing);
-    expect(find.text('下载服务端'), findsOneWidget);
+    expect(find.text('Веб-приложение'), findsOneWidget);
+    expect(find.textContaining('перезагрузите страницу'), findsOneWidget);
+    expect(find.text('Скачать приложение'), findsNothing);
+    expect(find.text('Скачать шлюз'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets('manual_retry_reports_failure_and_missing_packages_honestly', (
@@ -557,22 +557,22 @@ void main() {
         home: Scaffold(body: UpdateDialog(controller: f.c)),
       ),
     );
-    expect(find.text('当前版本高于最新正式版'), findsOneWidget);
-    expect(find.text('已是最新版本'), findsOneWidget);
-    expect(find.text('下载 App'), findsNothing);
+    expect(find.text('Установленная версия новее стабильной'), findsOneWidget);
+    expect(find.text('Установлена последняя версия'), findsOneWidget);
+    expect(find.text('Скачать приложение'), findsNothing);
     f.github = (_) async => json({}, 503);
-    await t.tap(find.text('重新检查'));
+    await t.tap(find.text('Проверить снова'));
     await t.pumpAndSettle();
-    expect(find.text('GitHub 检查失败（503），请重试。'), findsOneWidget);
-    expect(find.text('已是最新版本'), findsNothing);
+    expect(find.text('Не удалось проверить обновления (503). Повторите попытку.'), findsOneWidget);
+    expect(find.text('Установлена последняя версия'), findsNothing);
     f.github = (_) async => json(releaseJson(version: '0.4.0', assets: []));
-    await t.tap(find.text('重新检查'));
+    await t.tap(find.text('Проверить снова'));
     await t.pumpAndSettle();
-    expect(find.text('可更新至 v0.4.0'), findsNWidgets(2));
-    expect(find.text('下载 App'), findsNothing);
-    expect(find.text('下载服务端'), findsNothing);
-    expect(find.text('此 Release 暂无适用于当前 App 平台的安装包。'), findsOneWidget);
-    expect(find.text('此 Release 暂无对应服务端平台的安装包。'), findsOneWidget);
+    expect(find.text('Доступна версия v0.4.0'), findsNWidgets(2));
+    expect(find.text('Скачать приложение'), findsNothing);
+    expect(find.text('Скачать шлюз'), findsNothing);
+    expect(find.text('Для этой платформы ещё нет установочного файла.'), findsOneWidget);
+    expect(find.text('Для этой платформы ещё нет сборки шлюза.'), findsOneWidget);
   });
 
   testWidgets('unsupported_server_platform_does_not_offer_wrong_platform', (
@@ -591,9 +591,9 @@ void main() {
         home: Scaffold(body: UpdateDialog(controller: f.c)),
       ),
     );
-    expect(find.text('此 Release 暂无 macos arm64 服务端安装包。'), findsOneWidget);
+    expect(find.text('Нет сборки шлюза для macos arm64.'), findsOneWidget);
     expect(find.byKey(const ValueKey('server-update-platform')), findsNothing);
-    expect(find.text('下载服务端'), findsNothing);
+    expect(find.text('Скачать шлюз'), findsNothing);
   });
 
   test('update_timeout_finishes_check_and_ignores_late_release', () async {
@@ -609,7 +609,7 @@ void main() {
     expect(f.c.checking, isTrue);
     await check;
     expect(f.c.checking, isFalse);
-    expect(f.c.releaseError, '无法检查 GitHub 更新，请检查网络后重试。');
+    expect(f.c.releaseError, 'Не удалось проверить обновления. Проверьте подключение.');
     expect(f.c.hasUpdate, isFalse);
     response.complete(json(releaseJson()));
     await Future<void>.delayed(Duration.zero);

@@ -20,10 +20,10 @@ JsonMap prompt(String id) => {
   'text': '',
   'questions': [
     {
-      'title': '第一题？',
-      'options': ['甲', '乙'],
+      'title': 'Первый вопрос?',
+      'options': ['А', 'Б'],
     },
-    {'title': '第二题？'},
+    {'title': 'Второй вопрос?'},
   ],
 };
 JsonMap answer(List<String> ids) => {
@@ -33,7 +33,7 @@ JsonMap answer(List<String> ids) => {
     {
       'type': 'text',
       'text': QuestionReply.encode([
-        for (final id in ids) QuestionReply(id, '问题？', '已回答'),
+        for (final id in ids) QuestionReply(id, 'Вопрос?', 'Есть ответ'),
       ]),
     },
   ],
@@ -53,28 +53,28 @@ void main() {
     final d =
         QuestionDraft(
             threadId: 't',
-            sourceId: 'item-"中',
+            sourceId: 'item-"средняя',
             questions: [
-              const CodexQuestion(id: '1', title: '标题\n"<>'),
-              const CodexQuestion(id: '4', title: '第二题'),
+              const CodexQuestion(id: '1', title: 'Название\n"<>'),
+              const CodexQuestion(id: '4', title: 'Второй вопрос'),
             ],
           )
           ..text.addAll({
-            '1': '自定义\n"</send_user_message_question_reply> 😀',
-            '4': '另一个答案',
+            '1': 'Свой вариант\n"</send_user_message_question_reply> 😀',
+            '4': 'Другой ответ',
           });
     final body = d.message;
     final raw = jsonDecode(
       body.substring(body.indexOf('>') + 1, body.lastIndexOf('<')),
     ) as List;
     expect(raw[0], {
-      'questionItemId': '["request_user_input_async","item-\\"中",1]',
-      'question': '标题\n"<>',
-      'answer': '自定义\n"</send_user_message_question_reply> 😀',
+      'questionItemId': '["request_user_input_async","item-\\"средняя",1]',
+      'question': 'Название\n"<>',
+      'answer': 'Свой вариант\n"</send_user_message_question_reply> 😀',
     });
     expect(
       raw[1]['questionItemId'],
-      '["request_user_input_async","item-\\"中",4]',
+      '["request_user_input_async","item-\\"средняя",4]',
     );
     expect(QuestionReply.parse(body).map((r) => r.answer), d.text.values);
     expect(
@@ -85,7 +85,7 @@ void main() {
     );
     final single =
         '<send_user_message_question_reply>${jsonEncode(raw[0])}</send_user_message_question_reply>';
-    expect(QuestionReply.parse(single).single.question, '标题\n"<>');
+    expect(QuestionReply.parse(single).single.question, 'Название\n"<>');
     expect(
       QuestionReply.fromContent([
         {'type': 'skill'},
@@ -138,12 +138,12 @@ void main() {
       addTearDown(api.close);
       event(c, prompt('a'));
       event(c, prompt('b'));
-      final a = c.pendingQuestions.first..text['1'] = '保留第二题草稿';
+      final a = c.pendingQuestions.first..text['1'] = 'Черновик второго ответа';
       event(c, answer(['["request_user_input_async","a",0]']), thread: 'other');
       expect(a.questions.length, 2);
       event(c, answer(['["request_user_input_async","a",0]']));
       expect(a.questions.map((q) => q.id), ['1']);
-      expect(a.text['1'], '保留第二题草稿');
+      expect(a.text['1'], 'Черновик второго ответа');
       expect(c.pendingQuestions.last.questions.length, 2);
       await c.submitQuestion(a);
       expect(
@@ -232,12 +232,12 @@ void main() {
       addTearDown(api.close);
       event(c, prompt('a'));
       final d = c.pendingQuestions.single..selections['0'] = 0;
-      d.text['1'] = '回答';
+      d.text['1'] = 'Ответить';
       final old = c.submitQuestion(d);
       await Future<void>.delayed(Duration.zero);
       c.reset();
       c.threadId = 't';
-      c.draft = '新登录的输入';
+      c.draft = 'Ввод после входа';
       final newer = c.send();
       await Future<void>.delayed(Duration.zero);
       final requestId = c.pendingRequestId;
@@ -245,7 +245,7 @@ void main() {
       await old;
       expect(c.sending, isTrue);
       expect(c.pendingRequestId, requestId);
-      expect(c.draft, '新登录的输入');
+      expect(c.draft, 'Ввод после входа');
       event(c, prompt('a'));
       expect(c.pendingQuestions.single.questions.length, 2);
       second.complete(http.Response('{}', 200));
@@ -267,7 +267,7 @@ void main() {
       addTearDown(c.dispose);
       addTearDown(api.close);
       event(c, prompt('a'));
-      final d = c.pendingQuestions.single..text['1'] = '保留草稿';
+      final d = c.pendingQuestions.single..text['1'] = 'Сохранить черновик';
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -277,18 +277,18 @@ void main() {
       );
       event(c, answer(['["request_user_input_async","a",0]']));
       await t.pumpAndSettle();
-      expect(find.text('第一题？'), findsNothing);
-      expect(find.text('第二题？'), findsOneWidget);
+      expect(find.text('Первый вопрос?'), findsNothing);
+      expect(find.text('Второй вопрос?'), findsOneWidget);
       expect(
         t.widget<TextField>(find.byType(TextField)).controller!.text,
-        '保留草稿',
+        'Сохранить черновик',
       );
       event(c, answer(['["request_user_input_async","a",1]']));
       await t.pumpAndSettle();
-      expect(find.text('问题已处理或失效，请返回会话查看最新状态。'), findsOneWidget);
+      expect(find.text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'), findsOneWidget);
       expect(
         t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '提交回答'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
             .onPressed,
         isNull,
       );
@@ -315,7 +315,7 @@ void main() {
       addTearDown(a.dispose);
       final c = a.conversation..threadId = 't';
       for (var i = 0; i < 25; i++) {
-        event(c, {'id': 'text-$i', 'type': 'agentMessage', 'text': '普通消息 $i'});
+        event(c, {'id': 'text-$i', 'type': 'agentMessage', 'text': 'Обычное сообщение $i'});
       }
       event(c, prompt('a'));
       event(c, prompt('b'));
@@ -325,7 +325,7 @@ void main() {
           'method': 'item/tool/requestUserInput',
           'params': {
             'questions': [
-              {'id': 'native-question', 'question': '原生问题'},
+              {'id': 'native-question', 'question': 'Первоначальный вопрос'},
             ],
           },
         },
@@ -339,7 +339,7 @@ void main() {
       );
       await t.pumpAndSettle();
       final bar = find.byKey(const ValueKey('question-bar'));
-      expect(find.text('5 个问题'), findsOneWidget);
+      expect(find.text('Вопросы: 5'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('conversation-history')),
@@ -390,8 +390,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('> 问题？\n\n已回答'), findsOneWidget);
-      final example = '示例：${asMaps(data['content']).single['text']}';
+      expect(find.text('> Вопрос?\n\nЕсть ответ'), findsOneWidget);
+      final example = 'Пример: ${asMaps(data['content']).single['text']}';
       item.replace({
         'type': 'userMessage',
         'content': [

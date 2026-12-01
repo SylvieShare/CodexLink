@@ -19,7 +19,7 @@ public sealed partial class SessionService
         {
             "fast" => "priority",
             "standard" => "default",
-            _ => throw new ApiException(400, "invalid_speed", "速度模式必须是 fast 或 standard。")
+            _ => throw new ApiException(400, "invalid_speed", "Неизвестный режим скорости. Допустимые значения: fast или standard.")
         };
         await AuthorizeAsync(id);
         var session = _sessions[id];
@@ -38,7 +38,7 @@ public sealed partial class SessionService
             {
                 session.ServiceTierKnown = false;
                 if (session.Materialized) session.Loaded = false;
-                throw new ApiException(504, "speed_unconfirmed", "速度设置已提交，但尚未收到 Codex 确认；请同步后核对。");
+                throw new ApiException(504, "speed_unconfirmed", "Настройка скорости отправлена, но помощник пока не подтвердил её. Обновите состояние.");
             }
         }
         finally

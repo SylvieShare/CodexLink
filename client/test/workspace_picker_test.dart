@@ -10,18 +10,18 @@ import 'package:http/testing.dart';
 void main() {
   http.Response response(Object data, [int status = 200]) => http.Response(jsonEncode(data), status, headers: {'content-type':'application/json; charset=utf-8'});
   Widget harness(AppController app, void Function(WorkspaceTarget?) selected) => MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
-    TextButton(onPressed: () async => selected(await showWorkspacePicker(context, app)), child: const Text('选择工作区')))));
+    TextButton(onPressed: () async => selected(await showWorkspacePicker(context, app)), child: const Text('Выбрать проект')))));
 
   testWidgets('Codex project selection uses native identity and root', (t) async {
     final app = AppController(api: ApiClient(client: MockClient((r) async => response([
-      {'id':'native-id','name':'真实项目','roots':[{'path':'/host/code'}]},
+      {'id':'native-id','name':'Настоящий проект','roots':[{'path':'/host/code'}]},
     ]))))..authenticated = true;
     addTearDown(app.dispose);
     WorkspaceTarget? selected;
     await t.pumpWidget(harness(app, (value) => selected = value));
-    await t.tap(find.text('选择工作区')); await t.pumpAndSettle();
-    expect(find.text('真实项目'), findsOneWidget);
-    await t.tap(find.text('真实项目')); await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать проект')); await t.pumpAndSettle();
+    expect(find.text('Настоящий проект'), findsOneWidget);
+    await t.tap(find.text('Настоящий проект')); await t.pumpAndSettle();
     expect(selected?.projectId, 'native-id'); expect(selected?.path, '/host/code');
   });
 
@@ -30,25 +30,25 @@ void main() {
     final app = AppController(api: ApiClient(client: MockClient((r) async {
       if (r.url.path == '/api/projects') return response([]);
       final path = r.url.queryParameters['path'] ?? '/host'; paths.add(path);
-      if (path == '/missing') return response({'detail':'目录不存在'}, 404);
+      if (path == '/missing') return response({'detail':'Папка не существует'}, 404);
       return response({'path':path, 'homePath':'/host', 'parentPath': path == '/host' ? '/' : '/host',
         'entries': path == '/host' ? [{'name':'code','path':'/host/code'}] : []});
     })))..authenticated = true;
     addTearDown(app.dispose);
     WorkspaceTarget? selected;
     await t.pumpWidget(harness(app, (value) => selected = value));
-    await t.tap(find.text('选择工作区')); await t.pumpAndSettle();
-    await t.tap(find.text('选择主机目录')); await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать проект')); await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать папку на компьютере')); await t.pumpAndSettle();
     await t.tap(find.text('code')); await t.pumpAndSettle();
     expect(find.text('/host/code'), findsOneWidget);
-    await t.tap(find.byTooltip('上一级目录')); await t.pumpAndSettle();
+    await t.tap(find.byTooltip('На уровень выше')); await t.pumpAndSettle();
     expect(paths.last, '/host');
-    await t.enterText(find.widgetWithText(TextField, '主机目录路径'), '/missing');
-    await t.tap(find.byTooltip('转到目录')); await t.pumpAndSettle();
-    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, '确认使用此目录')).onPressed, isNull);
-    await t.tap(find.byTooltip('主目录')); await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Путь на компьютере'), '/missing');
+    await t.tap(find.byTooltip('Перейти к папке')); await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Выбрать эту папку')).onPressed, isNull);
+    await t.tap(find.byTooltip('Домашняя папка')); await t.pumpAndSettle();
     await t.tap(find.text('code')); await t.pumpAndSettle();
-    await t.tap(find.text('确认使用此目录')); await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать эту папку')); await t.pumpAndSettle();
     expect(selected?.projectId, isNull); expect(selected?.path, '/host/code');
     expect(t.takeException(), isNull);
   });
@@ -66,13 +66,13 @@ void main() {
     addTearDown(app.dispose);
     WorkspaceTarget? selected;
     await t.pumpWidget(harness(app, (value) => selected = value));
-    await t.tap(find.text('选择工作区')); await t.pumpAndSettle();
-    await t.tap(find.text('新建 Codex 项目')); await t.pumpAndSettle();
-    await t.enterText(find.widgetWithText(TextField, '项目名称'), '同步项目');
-    await t.tap(find.text('选择项目目录')); await t.pumpAndSettle();
-    await t.tap(find.text('确认使用此目录')); await t.pumpAndSettle();
-    await t.tap(find.text('创建并开始会话')); await t.pumpAndSettle();
-    expect(submitted?['name'], '同步项目'); expect(submitted?['path'], '/host/new');
+    await t.tap(find.text('Выбрать проект')); await t.pumpAndSettle();
+    await t.tap(find.text('Создать проект')); await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Название проекта'), 'Обновить проекты');
+    await t.tap(find.text('Выбрать папку проекта')); await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать эту папку')); await t.pumpAndSettle();
+    await t.tap(find.text('Создать и открыть чат')); await t.pumpAndSettle();
+    expect(submitted?['name'], 'Обновить проекты'); expect(submitted?['path'], '/host/new');
     expect(submitted?['requestId'], matches(RegExp(r'^[0-9a-f-]{36}$')));
     expect(selected?.projectId, 'created-in-codex'); expect(app.projects.single['id'], 'created-in-codex');
   });

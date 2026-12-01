@@ -39,10 +39,10 @@ class ApiClient {
         uri.hasQuery ||
         uri.hasFragment ||
         (uri.path.isNotEmpty && uri.path != '/')) {
-      throw const ApiError('请输入完整的服务地址，例如 https://电脑地址');
+      throw const ApiError('Введите полный адрес сервера, например https://адрес-компьютера');
     }
     if (kIsWeb && uri.origin != Uri.base.origin) {
-      throw const ApiError('网页版与服务端需要使用同一地址。');
+      throw const ApiError('Откройте веб-приложение по адресу шлюза.');
     }
     base = Uri.parse(uri.origin);
     token = kIsWeb ? null : secret;
@@ -79,7 +79,7 @@ class ApiClient {
         data = jsonDecode(utf8.decode(response.bodyBytes));
       } on FormatException {
         throw ApiError(
-          '服务返回了无效响应 (${response.statusCode})，请检查地址与反向代理。',
+          'Сервер вернул некорректный ответ (${response.statusCode}). Проверьте адрес и настройки прокси.',
           status: response.statusCode,
         );
       }
@@ -87,7 +87,7 @@ class ApiClient {
     if (response.statusCode >= 400) {
       final problem = asMap(data);
       throw ApiError(
-        problem['detail'] as String? ?? '请求失败 (${response.statusCode})',
+        problem['detail'] as String? ?? 'Не удалось выполнить запрос (${response.statusCode})',
         status: response.statusCode,
         code: problem['code'] as String?,
       );
@@ -106,7 +106,7 @@ class ApiClient {
   }
 
   Future<http.Response> getFile(Uri uri) async {
-    if (uri.origin != base.origin) throw const ApiError('文件地址必须来自当前网关。');
+    if (uri.origin != base.origin) throw const ApiError('Адрес файла должен принадлежать подключённому шлюзу.');
     final response = await _client.get(uri, headers: headers);
     if (response.statusCode >= 400) decode(response);
     return response;

@@ -191,7 +191,7 @@ void main() {
     var calls = 0;
     final api = FixtureApi((r) async {
       calls++;
-      return json({'detail': '请重新登录'}, 401);
+      return json({'detail': 'Войдите снова'}, 401);
     });
     final c = controller(api);
     addTearDown(c.dispose);
@@ -201,7 +201,7 @@ void main() {
     await t.pump(const Duration(seconds: 2));
     expect(c.connection, app.ConnectionState.loginRequired);
     expect(c.authenticated, isFalse);
-    expect(c.error.value, '请重新登录');
+    expect(c.error.value, 'Войдите снова');
     await t.pump(const Duration(minutes: 2));
     expect(calls, 1);
     expect(api.sockets, hasLength(1));

@@ -52,7 +52,7 @@ void main() {
     final addition=t.widget<Text>(find.text('new value')).style!;
     final deletion=t.widget<Text>(find.text('old value')).style!;
     expect(addition.color,isNot(deletion.color));
-    expect(find.byTooltip('复制 Diff'), findsOneWidget);
+    expect(find.byTooltip('Копировать изменения'), findsOneWidget);
     await t.tap(find.byType(CloseButton)); await t.pumpAndSettle();
     expect(find.byType(FileDiffScreen), findsNothing);
     expect(t.takeException(),isNull);

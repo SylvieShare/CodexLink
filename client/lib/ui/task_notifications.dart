@@ -26,7 +26,7 @@ class TaskNotificationToasts extends StatelessWidget {
                   children: [
                     Expanded(child: Text(controller.warning!)),
                     IconButton(
-                      tooltip: '关闭通知提示',
+                      tooltip: 'Скрыть уведомление',
                       onPressed: controller.dismissWarning,
                       icon: const Icon(Icons.close, size: 18),
                     ),
@@ -83,7 +83,7 @@ class TaskNotificationToasts extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        tooltip: '关闭任务提醒',
+                        tooltip: 'Отключить уведомления о задачах',
                         onPressed: () => controller.dismiss(notice.id),
                         icon: const Icon(Icons.close, size: 18),
                       ),
@@ -116,7 +116,7 @@ Future<void> showTaskNotificationSettings(
           final systemEnabled =
               settings.enabled && settings.permission == 'granted';
           return AlertDialog(
-            title: const Text('任务通知'),
+            title: const Text('Уведомления о задачах'),
             content: SizedBox(
               width: 360,
               child: SingleChildScrollView(
@@ -126,28 +126,28 @@ Future<void> showTaskNotificationSettings(
                   children: [
                     Text(
                       !settings.available
-                          ? '此平台暂不支持后台任务通知。'
+                          ? 'Платформа не поддерживает фоновые уведомления.'
                           : !supported
-                          ? '电脑服务需升级后才能开启任务通知。'
+                          ? 'Обновите шлюз на компьютере для уведомлений о задачах.'
                           : settings.android
-                          ? '开启后，Codex 提问、任务完成或失败会显示手机通知。提问通知包含问题摘要，点按可打开对应会话。系统会保留一条后台连接提示。'
-                          : '页面打开时接收提问、任务完成或失败提醒。有通知权限时弹系统通知，否则在页面右上角显示气泡。点按问题摘要可打开对应会话。',
+                          ? 'Получайте уведомления о вопросах и результатах задач. Нажмите на вопрос, чтобы открыть чат. Система покажет уведомление о фоновом подключении.'
+                          : 'Пока страница открыта, вопросы и результаты появляются в системных уведомлениях или в правом верхнем углу страницы. Нажмите на вопрос, чтобы открыть чат.',
                     ),
                     if (settings.available && supported) ...[
                       const SizedBox(height: 14),
                       Text(
                         systemEnabled
-                            ? '系统通知已开启'
+                            ? 'Системные уведомления включены'
                             : settings.browser
-                            ? '当前使用页面气泡提示'
-                            : '后台通知未开启',
+                            ? 'Уведомления на странице'
+                            : 'Фоновые уведомления выключены',
                       ),
                       if (settings.enabled && settings.android)
                         Text(switch (settings.connection) {
-                          'connected' => '提醒连接正常',
-                          'connecting' => '正在连接提醒服务…',
-                          'reconnecting' => '提醒连接中断，正在重连…',
-                          _ => '提醒服务未运行，请重新开启',
+                          'connected' => 'Служба уведомлений подключена',
+                          'connecting' => 'Подключение к службе уведомлений…',
+                          'reconnecting' => 'Восстановление связи с уведомлениями…',
+                          _ => 'Служба остановлена. Включите её снова',
                         }),
                       if (settings.enabled &&
                           settings.android &&
@@ -155,7 +155,7 @@ Future<void> showTaskNotificationSettings(
                         TextButton.icon(
                           onPressed: controller.busy ? null : controller.enable,
                           icon: const Icon(Icons.refresh, size: 18),
-                          label: const Text('立即重连'),
+                          label: const Text('Переподключиться'),
                         ),
                       const SizedBox(height: 10),
                       FilledButton.icon(
@@ -172,9 +172,9 @@ Future<void> showTaskNotificationSettings(
                         label: Text(
                           systemEnabled
                               ? settings.browser
-                                    ? '改用页面气泡'
-                                    : '关闭后台通知'
-                              : '开启系统通知',
+                                    ? 'Показывать на странице'
+                                    : 'Отключить фоновые уведомления'
+                              : 'Включить системные уведомления',
                         ),
                       ),
                       if (settings.permission == 'denied' ||
@@ -183,29 +183,29 @@ Future<void> showTaskNotificationSettings(
                         Text(
                           settings.browser &&
                                   settings.permission == 'unavailable'
-                              ? '此地址或浏览器不支持系统通知；HTTPS 或 localhost 可申请权限。'
-                              : '通知权限未允许，可在系统或浏览器设置中修改。',
+                              ? 'Для уведомлений откройте защищённый адрес или локальную страницу и разрешите уведомления в браузере.'
+                              : 'Уведомления запрещены. Проверьте настройки системы или браузера.',
                         ),
                         TextButton(
                           onPressed: controller.notificationSettings,
-                          child: const Text('查看通知权限设置'),
+                          child: const Text('Настройки уведомлений'),
                         ),
                       ],
                       if (settings.android) ...[
                         const Divider(height: 24),
                         Text(
                           settings.batteryExempt
-                              ? '已允许锁屏后台运行'
-                              : '要在锁屏后及时提醒，还需允许后台运行。',
+                              ? 'Работа при блокировке разрешена'
+                              : 'Разрешите работу в фоне для уведомлений при заблокированном экране.',
                         ),
                         if (!settings.batteryExempt)
                           OutlinedButton(
                             onPressed: controller.backgroundAccess,
-                            child: const Text('允许锁屏后台运行'),
+                            child: const Text('Разрешить работу при блокировке'),
                           ),
                         const SizedBox(height: 8),
                         const Text(
-                          '部分手机还需在系统中允许自启动与后台活动。强行停止 App 后，需重新打开才能接收提醒。',
+                          'На некоторых телефонах нужно разрешить автозапуск и фоновую работу. После принудительной остановки приложения откройте приложение снова, чтобы получать уведомления.',
                           style: TextStyle(fontSize: 12),
                         ),
                       ],
@@ -227,7 +227,7 @@ Future<void> showTaskNotificationSettings(
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('完成'),
+                child: const Text('Готово'),
               ),
             ],
           );

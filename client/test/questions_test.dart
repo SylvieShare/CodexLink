@@ -23,29 +23,29 @@ http.Response reply(Object value, [int status = 200]) => http.Response(
 const questionData = [
   {
     'id': 'choice',
-    'header': '方案',
-    'question': '选择实现方式？',
+    'header': 'Вариант',
+    'question': 'Как выполнить задачу?',
     'isOther': false,
     'isSecret': false,
     'options': [
-      {'label': '分步完成（推荐）', 'description': '先验证核心流程，再发布。'},
-      {'label': '一次完成', 'description': '直接提交完整实现。'},
+      {'label': 'Поэтапно (рекомендуется)', 'description': 'Сначала проверить главный сценарий, затем выпустить.'},
+      {'label': 'За один раз', 'description': 'Сразу представить полное решение.'},
     ],
   },
   {
     'id': 'other',
-    'header': '范围',
-    'question': '平台要求？',
+    'header': 'Объём работ',
+    'question': 'Какие платформы нужны?',
     'isOther': true,
     'isSecret': false,
     'options': [
-      {'label': '手机', 'description': '移动端优先。'},
+      {'label': 'Телефон', 'description': 'Сначала мобильная версия.'},
     ],
   },
   {
     'id': 'secret',
-    'header': '私密输入',
-    'question': '私密回答',
+    'header': 'Секретное поле',
+    'question': 'Личный ответ',
     'isOther': false,
     'isSecret': true,
     'options': null,
@@ -79,8 +79,8 @@ void main() {
   QuestionDraft draft({bool native = false}) => c.questionDraft('q', [
     CodexQuestion(
       id: native ? 'q' : '0',
-      title: '你希望怎么做？',
-      options: [(label: '分步完成', description: '')],
+      title: 'Какой вариант выбрать?',
+      options: [(label: 'Поэтапно', description: '')],
     ),
   ], approvalId: native ? 'pending' : null)..selections[native ? 'q' : '0'] = 0;
   Future<void> show(WidgetTester t, Widget child) =>
@@ -107,12 +107,12 @@ void main() {
           onError: (e) => fail('$e'),
         ),
       );
-      await t.tap(find.byTooltip('回答问题'));
+      await t.tap(find.byTooltip('Ответить на вопрос'));
       await t.pumpAndSettle();
-      expect(find.text('先验证核心流程，再发布。'), findsOneWidget);
+      expect(find.text('Сначала проверить главный сценарий, затем выпустить.'), findsOneWidget);
       expect(
         t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '提交回答'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
             .onPressed,
         isNull,
       );
@@ -124,7 +124,7 @@ void main() {
       await t.pump();
       await t.enterText(
         find.byKey(const ValueKey('question-other-text')),
-        '手机和网页',
+        'Телефон и браузер',
       );
       await t.ensureVisible(find.byKey(const ValueKey('question-secret-text')));
       final secret = t.widget<TextField>(
@@ -134,7 +134,7 @@ void main() {
       expect(secret.enableSuggestions, isFalse);
       expect(
         t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '提交回答'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
             .onPressed,
         isNull,
       );
@@ -147,17 +147,17 @@ void main() {
       addTearDown(t.view.resetViewInsets);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      await t.tap(find.text('提交回答'));
+      await t.tap(find.text('Отправить ответ'));
       await t.pumpAndSettle();
       expect(posts, [
         {
           'result': {
             'answers': {
               'choice': {
-                'answers': ['分步完成（推荐）'],
+                'answers': ['Поэтапно (рекомендуется)'],
               },
               'other': {
-                'answers': ['手机和网页'],
+                'answers': ['Телефон и браузер'],
               },
               'secret': {
                 'answers': ['private fixture'],
@@ -179,7 +179,7 @@ void main() {
       setup((_) {
         count++;
         return count == 1
-            ? Future.value(reply({'detail': '暂时不可用'}, 503))
+            ? Future.value(reply({'detail': 'Временно недоступно'}, 503))
             : pending.future;
       });
       c.approvals = [approval()];
@@ -192,19 +192,19 @@ void main() {
               context: context,
               builder: (_) => QuestionDialog(controller: c, response: d),
             ),
-            child: const Text('打开'),
+            child: const Text('Открыть'),
           ),
         ),
       );
-      await t.tap(find.text('打开'));
+      await t.tap(find.text('Открыть'));
       await t.pumpAndSettle();
-      await t.tap(find.text('提交回答'));
+      await t.tap(find.text('Отправить ответ'));
       await t.pumpAndSettle();
-      expect(find.text('暂时不可用'), findsOneWidget);
-      expect(d.answer(d.questions.single), '分步完成');
-      await t.tap(find.text('稍后回答'));
+      expect(find.text('Временно недоступно'), findsOneWidget);
+      expect(d.answer(d.questions.single), 'Поэтапно');
+      await t.tap(find.text('Ответить позже'));
       await t.pumpAndSettle();
-      await t.tap(find.text('打开'));
+      await t.tap(find.text('Открыть'));
       await t.pumpAndSettle();
       expect(
         t
@@ -212,11 +212,11 @@ void main() {
             .selected,
         isTrue,
       );
-      await t.tap(find.text('提交回答'));
+      await t.tap(find.text('Отправить ответ'));
       await t.pump();
       expect(
         t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '正在提交…'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправка…'))
             .onPressed,
         isNull,
       );
@@ -240,10 +240,10 @@ void main() {
     await show(t, QuestionDialog(controller: c, response: d));
     c.handleEvent('approval/resolved', {'id': 'pending'});
     await t.pumpAndSettle();
-    expect(find.text('问题已处理或失效，请返回会话查看最新状态。'), findsOneWidget);
+    expect(find.text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'), findsOneWidget);
     expect(
       t
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '提交回答'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
           .onPressed,
       isNull,
     );
@@ -255,7 +255,7 @@ void main() {
     'native_expiry_response_removes_stale_prompt_without_losing_other_requests',
     () async {
       setup(
-        (_) async => reply({'code': 'approval_expired', 'detail': '已失效'}, 409),
+        (_) async => reply({'code': 'approval_expired', 'detail': 'Устарело'}, 409),
       );
       c.approvals = [
         approval(),
@@ -289,7 +289,7 @@ void main() {
       identical(c.questionDraft('q', d.questions, approvalId: 'pending'), d),
       isTrue,
     );
-    expect(d.answer(d.questions.single), '分步完成');
+    expect(d.answer(d.questions.single), 'Поэтапно');
     expect(c.questionAvailable(d), isTrue);
     c.runtimeStopped();
     expect(c.questionAvailable(d), isFalse);
@@ -306,9 +306,9 @@ void main() {
           return reply({});
         });
         c.activeTurnId = active ? 'running' : null;
-        c.draft = '原来的草稿';
+        c.draft = 'Первоначальный черновик';
         c.goalMode = true;
-        c.goal = {'status': 'active', 'objective': '已有目标'};
+        c.goal = {'status': 'active', 'objective': 'Текущая цель'};
         c.references = [
           {'type': 'file', 'path': '/project/a.txt'},
         ];
@@ -326,12 +326,12 @@ void main() {
           QuestionReply.parse(body['text']).single.id,
           '["request_user_input_async","q",0]',
         );
-        expect(QuestionReply.parse(body['text']).single.answer, '分步完成');
+        expect(QuestionReply.parse(body['text']).single.answer, 'Поэтапно');
         expect(body.keys.toSet(), {'requestId', 'text'});
         expect(body['requestId'], isNotEmpty);
-        expect(c.draft, '原来的草稿');
+        expect(c.draft, 'Первоначальный черновик');
         expect(c.goalMode, isTrue);
-        expect(c.goal?['objective'], '已有目标');
+        expect(c.goal?['objective'], 'Текущая цель');
         expect(c.references, [
           {'type': 'file', 'path': '/project/a.txt'},
         ]);
@@ -373,14 +373,14 @@ void main() {
       final paths = <String>[];
       setup((r) async {
         paths.add(r.url.path);
-        return reply({'code': 'turn_changed', 'detail': '轮次已变化'}, 409);
+        return reply({'code': 'turn_changed', 'detail': 'Шаг изменился'}, 409);
       });
       c.activeTurnId = 'previous';
       final d = draft();
       await expectLater(c.submitQuestion(d), throwsA(isA<ApiError>()));
       expect(paths, ['/api/threads/t/turns/previous/steer']);
       expect(d.requestId, isNull);
-      expect(d.answer(d.questions.single), '分步完成');
+      expect(d.answer(d.questions.single), 'Поэтапно');
       expect(d.sent, isFalse);
     },
   );
@@ -407,7 +407,7 @@ void main() {
       await expectLater(c.submitQuestion(d), throwsA(isA<ApiError>()));
       expect(d.requestId, isNull);
       expect(posts, 1);
-      expect(d.answer(d.questions.single), '分步完成');
+      expect(d.answer(d.questions.single), 'Поэтапно');
       await c.submitQuestion(d);
       expect(posts, 2);
       expect(d.sent, isTrue);
@@ -438,7 +438,7 @@ void main() {
         identical(c.questionDraft('q', original.questions), original),
         isTrue,
       );
-      expect(original.answer(original.questions.single), '分步完成');
+      expect(original.answer(original.questions.single), 'Поэтапно');
       c.reset();
       c.threadId = 't';
       expect(c.questionDraft('q', original.questions).selections, isEmpty);
@@ -459,28 +459,28 @@ void main() {
         'delivery': 'async',
         'questions': [
           {
-            'title': '需要哪种风格？',
-            'options': ['简洁（推荐）', '详细'],
+            'title': 'Какой стиль нужен?',
+            'options': ['Кратко (рекомендуется)', 'Подробно'],
           },
         ],
       });
       c.items.add(item);
       await show(t, QuestionBar(controller: c));
-      expect(find.text('需要哪种风格？'), findsOneWidget);
-      await t.tap(find.byTooltip('回答问题'));
+      expect(find.text('Какой стиль нужен?'), findsOneWidget);
+      await t.tap(find.byTooltip('Ответить на вопрос'));
       await t.pumpAndSettle();
-      expect(find.text('简洁（推荐）'), findsOneWidget);
-      await t.tap(find.text('其他回答'));
+      expect(find.text('Кратко (рекомендуется)'), findsOneWidget);
+      await t.tap(find.text('Другой ответ'));
       await t.pump();
-      await t.enterText(find.byType(TextField), '自定义风格');
+      await t.enterText(find.byType(TextField), 'Свой стиль');
       await t.pump();
-      await t.tap(find.text('提交回答'));
+      await t.tap(find.text('Отправить ответ'));
       await t.pumpAndSettle();
       expect(
         QuestionReply.parse(posts.single['text']).single.id,
         '["request_user_input_async","async",0]',
       );
-      expect(QuestionReply.parse(posts.single['text']).single.answer, '自定义风格');
+      expect(QuestionReply.parse(posts.single['text']).single.answer, 'Свой стиль');
       expect(find.byKey(const ValueKey('question-bar')), findsNothing);
     },
   );
@@ -490,12 +490,12 @@ void main() {
     c.activeTurnId = 'running';
     c.approvals = [approval(blocking: false)];
     await show(t, TaskActivity(controller: c, connected: true));
-    expect(find.text('正在执行'), findsOneWidget);
+    expect(find.text('Выполняется'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     c.approvals = [approval()];
     await show(t, TaskActivity(controller: c, connected: true));
     await t.pumpAndSettle();
-    expect(find.text('等待你的回复或审批'), findsOneWidget);
+    expect(find.text('Ожидает ответа или разрешения'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 }

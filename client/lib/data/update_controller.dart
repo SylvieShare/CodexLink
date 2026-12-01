@@ -51,7 +51,7 @@ class UpdateController extends ChangeNotifier {
       final preferences = await SharedPreferences.getInstance();
       automatic = preferences.getBool('automatic_updates') ?? true;
     } catch (_) {
-      preferenceError = '无法读取自动检查设置。';
+      preferenceError = 'Не удалось прочитать настройки обновлений.';
     }
   }
 
@@ -67,7 +67,7 @@ class UpdateController extends ChangeNotifier {
       }
       preferenceError = null;
     } catch (_) {
-      preferenceError = '自动检查设置未能保存，下次启动后请重新确认。';
+      preferenceError = 'Не удалось сохранить настройки обновлений. Проверьте их при следующем запуске.';
     }
     if (!_disposed) notifyListeners();
   }
@@ -132,7 +132,7 @@ class UpdateController extends ChangeNotifier {
         } catch (_) {
           if (current()) {
             client = null;
-            clientError = '无法读取当前 App 版本，请重试。';
+            clientError = 'Не удалось определить версию приложения. Повторите попытку.';
           }
         }
       }(),
@@ -156,7 +156,7 @@ class UpdateController extends ChangeNotifier {
         } catch (_) {
           if (current()) {
             server = null;
-            serverError = '无法读取服务端版本，请检查连接后重试。';
+            serverError = 'Не удалось получить версию шлюза. Проверьте подключение.';
           }
         }
       }(),
@@ -173,9 +173,9 @@ class UpdateController extends ChangeNotifier {
               .timeout(const Duration(seconds: 12));
           if (response.statusCode != 200) {
             throw ApiError(switch (response.statusCode) {
-              403 || 429 => 'GitHub 暂时限制请求，请稍后重试。',
-              404 => 'GitHub 暂无可用的正式发布版本。',
-              _ => 'GitHub 检查失败（${response.statusCode}），请重试。',
+              403 || 429 => 'Сервис обновлений ограничил число запросов. Повторите попытку позже.',
+              404 => 'Стабильный выпуск пока не опубликован.',
+              _ => 'Не удалось проверить обновления (${response.statusCode}). Повторите попытку.',
             });
           }
           final info = ReleaseInfo.fromJson(
@@ -191,7 +191,7 @@ class UpdateController extends ChangeNotifier {
             release = null;
             releaseError = error is ApiError
                 ? error.message
-                : '无法检查 GitHub 更新，请检查网络后重试。';
+                : 'Не удалось проверить обновления. Проверьте подключение.';
           }
         }
       }(),
@@ -204,10 +204,10 @@ class UpdateController extends ChangeNotifier {
       if (_notified != signature) {
         _notified = signature;
         final targets = [
-          if (appUpdateAvailable) client?.isWeb == true ? '网页端' : 'App',
-          if (serverUpdateAvailable) '服务端',
+          if (appUpdateAvailable) client?.isWeb == true ? 'Веб-приложение' : 'Приложение',
+          if (serverUpdateAvailable) 'Шлюз',
         ];
-        notice.value = '${targets.join('、')}有新版本 v${release!.version}';
+        notice.value = 'Доступно обновление ${release!.version} · ${targets.join(', ')}';
       }
     }
     notifyListeners();

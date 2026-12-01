@@ -31,22 +31,22 @@ void main() {
       setup((r) async {
         calls.add(r);
         return http.Response(
-          r.method == 'PUT' ? '{"detail":"目标不可用"}' : '{}',
+          r.method == 'PUT' ? '{"detail":"Цель недоступна"}' : '{}',
           r.method == 'PUT' ? 409 : 200,
           headers: {'content-type':'application/json; charset=utf-8'},
         );
       });
-      c.setDraft('目标草稿');
+      c.setDraft('Черновик цели');
       c.setGoalMode(true);
       expect(await c.send(), isFalse);
       expect(c.goalMode, isTrue);
-      expect(c.draft, '目标草稿');
+      expect(c.draft, 'Черновик цели');
       expect(c.uncertain, isFalse);
       c.setGoalMode(false);
       expect(await c.send(), isTrue);
       expect(calls.map((r) => r.method), ['PUT', 'POST']);
       expect(calls.last.url.path, '/api/threads/thread/turns');
-      expect(jsonDecode(calls.last.body)['text'], '目标草稿');
+      expect(jsonDecode(calls.last.body)['text'], 'Черновик цели');
       expect(c.draft, isEmpty);
     },
   );
@@ -63,7 +63,7 @@ void main() {
           jsonEncode(
             r.url.path.endsWith('/goal')
                 ? {
-                    'goal': {'objective': '明确目标', 'status': 'complete'},
+                    'goal': {'objective': 'Уточнить цель', 'status': 'complete'},
                   }
                 : r.url.path.endsWith('/items')
                 ? {'data': []}
@@ -75,11 +75,11 @@ void main() {
           headers: {'content-type':'application/json; charset=utf-8'},
         );
       });
-      c.setDraft('明确目标');
+      c.setDraft('Уточнить цель');
       c.setGoalMode(true);
       expect(await c.send(), isFalse);
       expect(c.uncertain, isTrue);
-      expect(c.draft, '明确目标');
+      expect(c.draft, 'Уточнить цель');
       expect(await c.send(), isFalse);
       expect(puts, 1);
       await c.reconcile();
@@ -99,7 +99,7 @@ void main() {
         calls++;
         return pending.future;
       });
-      c.setDraft('原目标');
+      c.setDraft('Исходная цель');
       c.setGoalMode(true);
       c.references = [
         {'type': 'file', 'name': 'plan.md', 'path': '/project/plan.md'},
@@ -107,17 +107,17 @@ void main() {
       expect(await c.send(), isFalse);
       expect(calls, 0);
       expect(c.references.length, 1);
-      expect(c.draft, '原目标');
+      expect(c.draft, 'Исходная цель');
       c.references = [];
       final accepted = c.send();
-      c.setDraft('下一条草稿');
+      c.setDraft('Следующий черновик');
       pending.complete(
-        http.Response('{"goal":{"objective":"原目标","status":"active"}}', 200,
+        http.Response('{"goal":{"objective":"Исходная цель","status":"active"}}', 200,
           headers: {'content-type':'application/json; charset=utf-8'}),
       );
       expect(await accepted, isTrue);
       expect(calls, 1);
-      expect(c.draft, '下一条草稿');
+      expect(c.draft, 'Следующий черновик');
       expect(c.goalMode, isTrue);
     },
   );
@@ -144,9 +144,9 @@ void main() {
     c.handleEvent('item/started', {
       'threadId': 'thread',
       'turnId': 'turn',
-      'item': {'id': 'item', 'type': 'agentMessage', 'text': 'Hello 世界'},
+      'item': {'id': 'item', 'type': 'agentMessage', 'text': 'Hello мир'},
     });
-    for (final d in [(0, 'Hello '), (6, '世界!')]) {
+    for (final d in [(0, 'Hello '), (6, 'мир!')]) {
       c.handleEvent('item/agentMessage/delta', {
         'threadId': 'thread',
         'turnId': 'turn',
@@ -156,7 +156,7 @@ void main() {
       });
     }
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(c.items.single.text, 'Hello 世界!');
+    expect(c.items.single.text, 'Hello мир!');
   });
   test(
     '100 streaming deltas repaint one item once without rebuilding page',

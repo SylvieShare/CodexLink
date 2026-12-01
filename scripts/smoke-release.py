@@ -97,7 +97,7 @@ def main():
                 baseline = json.loads(request('/api/notifications')[2])
                 assert baseline['items'] == []
                 status, _, _ = request(f'/api/threads/{thread}/turns',
-                    {'requestId': str(uuid.uuid4()), 'text': 'UTF-8 中文 smoke', 'attachmentIds': []})
+                    {'requestId': str(uuid.uuid4()), 'text': 'UTF-8 кириллица smoke', 'attachmentIds': []})
                 assert status in (200, 202)
                 deadline = time.monotonic() + 10
                 path = f"/api/notifications?epoch={baseline['epoch']}&after={baseline['cursor']}"
@@ -127,11 +127,11 @@ def main():
                     time.sleep(.05)
                 pending = approvals[0]
                 assert pending['method'] == 'item/tool/requestUserInput'
-                assert pending['params']['questions'][0]['options'][0]['label'] == '分步完成（推荐）'
+                assert pending['params']['questions'][0]['options'][0]['label'] == 'Поэтапно (рекомендуется)'
                 question_notice = next(n for n in json.loads(request(path)[2])['items'] if n['status'] == 'question')
                 assert question_notice['threadId'] == thread and question_notice['questionId'] == 'native:' + pending['id']
-                assert '选择实现方式？' in question_notice['preview'] and '输入测试用私密回答' not in question_notice['preview']
-                result = {'answers': {'mode':{'answers':['分步完成（推荐）']}, 'scope':{'answers':['手机和网页']}, 'secret':{'answers':['fixture-secret']}}}
+                assert 'Как выполнить задачу?' in question_notice['preview'] and 'Введите тестовый личный ответ' not in question_notice['preview']
+                result = {'answers': {'mode':{'answers':['Поэтапно (рекомендуется)']}, 'scope':{'answers':['Телефон и браузер']}, 'secret':{'answers':['fixture-secret']}}}
                 assert request('/api/approvals/' + pending['id'], {'result':result})[0] == 204
                 assert any(n['status'] == 'resolved' and n.get('questionId') == question_notice['questionId'] for n in json.loads(request(path)[2])['items'])
                 deadline = time.monotonic() + 10
@@ -147,7 +147,7 @@ def main():
                     if time.monotonic() > deadline: raise TimeoutError('Async question notifications missing')
                     time.sleep(.05)
                 answer = {'questionItemId':json.dumps(['request_user_input_async', question['id'], 0], separators=(',', ':')),
-                    'question':question['questions'][0]['title'], 'answer':'简洁（推荐）'}
+                    'question':question['questions'][0]['title'], 'answer':'Кратко (рекомендуется)'}
                 reply_text = '<send_user_message_question_reply>' + json.dumps([answer], ensure_ascii=False) + '</send_user_message_question_reply>'
                 assert request(f"/api/threads/{thread}/turns/{snapshot['activeTurnId']}/steer",
                     {'requestId':str(uuid.uuid4()), 'text':reply_text})[0] == 200
@@ -161,11 +161,11 @@ def main():
                 assert json.loads(request('/api/status')[2])['queuedMessages'] is True
                 assert json.loads(request('/api/status')[2])['automaticInput'] is True
                 turn = json.loads(request(f'/api/threads/{thread}/input', {'requestId':str(uuid.uuid4()), 'text':'hold'})[2])['turn']['id']
-                queued = json.loads(request(f'/api/threads/{thread}/queue', {'requestId':str(uuid.uuid4()), 'text':'queued 中文'})[2])['submission']
+                queued = json.loads(request(f'/api/threads/{thread}/queue', {'requestId':str(uuid.uuid4()), 'text':'queued кириллица'})[2])['submission']
                 assert json.loads(request(f'/api/threads/{thread}/queue')[2])['data'] == [queued]
                 withdrawn = json.loads(request(f"/api/threads/{thread}/queue/{queued['id']}/withdraw", {'requestId':str(uuid.uuid4())})[2])
-                assert withdrawn['state'] == 'withdrawn' and withdrawn['submission']['text'] == 'queued 中文'
-                queued = json.loads(request(f'/api/threads/{thread}/queue', {'requestId':str(uuid.uuid4()), 'text':'send now 中文'})[2])['submission']
+                assert withdrawn['state'] == 'withdrawn' and withdrawn['submission']['text'] == 'queued кириллица'
+                queued = json.loads(request(f'/api/threads/{thread}/queue', {'requestId':str(uuid.uuid4()), 'text':'send now кириллица'})[2])['submission']
                 sent = json.loads(request(f"/api/threads/{thread}/queue/{queued['id']}/send", {'requestId':str(uuid.uuid4()), 'expectedTurnId':turn})[2])
                 assert sent['state'] == 'sent'
                 assert json.loads(request(f'/api/threads/{thread}/queue')[2])['data'] == []

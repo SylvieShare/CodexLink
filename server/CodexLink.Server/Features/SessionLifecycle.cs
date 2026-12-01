@@ -19,7 +19,7 @@ public sealed partial class SessionService
                 session.CloseRequested = false;
                 session.Loaded = false;
                 session.ActiveTurn = null;
-                session.ControlReason = "会话已归档，请先恢复会话。";
+                session.ControlReason = "Чат в архиве. Сначала восстановите его.";
                 var result = Json.Object(("threadId", id), ("state", "archived"));
                 _events.Publish("thread/lifecycle/changed", result);
                 return result;
@@ -47,19 +47,19 @@ public sealed partial class SessionService
                     session.Closed = true;
                     session.Loaded = false;
                     session.CloseRequested = true;
-                    session.ControlReason = "关闭结果未知，请刷新列表核对；重新打开后可继续。";
+                    session.ControlReason = "Не удалось подтвердить закрытие. Обновите список или откройте чат снова.";
                     throw;
                 }
                 var status = response.String("status");
                 if (status == "notSubscribed")
-                    throw new ApiException(409, "thread_not_subscribed", "当前连接未订阅此会话，无法直接卸载；若由其他客户端持有，请先在原客户端关闭。");
+                    throw new ApiException(409, "thread_not_subscribed", "Этот шлюз не управляет чатом. Закройте чат в клиенте, который им управляет.");
                 if (status is not ("unsubscribed" or "notLoaded"))
-                    throw new ApiException(502, "invalid_close_result", "未收到有效的关闭结果，请刷新会话状态后核对。");
+                    throw new ApiException(502, "invalid_close_result", "Не удалось подтвердить закрытие. Обновите состояние чата.");
                 session.Closed = true;
                 session.Loaded = false;
                 session.CloseRequested = status != "notLoaded" && session.CloseEventVersion == closeVersion;
                 if (!session.CloseRequested) session.ActiveTurn = null;
-                session.ControlReason = "此会话已关闭或正在等待卸载，重新打开后可继续。";
+                session.ControlReason = "Чат закрыт или закрывается. Для продолжения откройте его снова.";
                 var result = Json.Object(("threadId", id), ("state", session.CloseRequested ? "closing" : "closed"));
                 _events.Publish("thread/lifecycle/changed", result);
                 return result;

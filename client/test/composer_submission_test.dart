@@ -73,18 +73,18 @@ void main() {
           ),
         );
         final field = find.byType(TextField);
-        await t.enterText(field, '开始任务');
+        await t.enterText(field, 'Начать задачу');
         await t.pump();
-        await t.tap(find.widgetWithText(FilledButton, '发送'));
+        await t.tap(find.widgetWithText(FilledButton, 'Отправить'));
         await t.pumpAndSettle();
         c.conversation.handleEvent('turn/started', {
           'threadId': 'original',
           'turn': {'id': 'running'},
         });
         await t.pump();
-        await t.enterText(field, '补充方向');
+        await t.enterText(field, 'Уточнение задачи');
         await t.pump();
-        await t.tap(find.widgetWithText(FilledButton, '补充'));
+        await t.tap(find.widgetWithText(FilledButton, 'Дополнить'));
         await t.pump();
         expect(c.conversation.sending, isTrue);
         expect(t.widget<TextField>(field).readOnly, isTrue);
@@ -99,12 +99,12 @@ void main() {
 
         expect(c.conversation.sending, isFalse);
         expect(c.conversation.uncertain, outcome == 'uncertain');
-        expect(c.conversation.draft, outcome == 'accepted' ? '' : '补充方向');
+        expect(c.conversation.draft, outcome == 'accepted' ? '' : 'Уточнение задачи');
         expect(posts.map((r) => r.url.path), [
           '/api/threads/original/turns',
           '/api/threads/original/turns/running/steer',
         ]);
-        expect(jsonDecode(posts.last.body)['text'], '补充方向');
+        expect(jsonDecode(posts.last.body)['text'], 'Уточнение задачи');
         if (outcome == 'uncertain') {
           expect(t.widget<TextField>(field).readOnly, isTrue);
           await c.conversation.reconcile();
@@ -117,15 +117,15 @@ void main() {
           expect(posts, hasLength(2));
         }
         expect(t.widget<TextField>(field).readOnly, isFalse);
-        await t.enterText(field, '下一条可以继续输入');
-        expect(c.conversation.draft, '下一条可以继续输入');
+        await t.enterText(field, 'Следующее сообщение');
+        expect(c.conversation.draft, 'Следующее сообщение');
         expect(c.conversation.canSend, isTrue);
         await c.selectThread('other');
         await t.pumpAndSettle();
         expect(c.conversation.threadId, 'other');
         expect(t.widget<TextField>(field).readOnly, isFalse);
-        await t.enterText(field, '另一会话也能输入');
-        expect(c.conversation.draft, '另一会话也能输入');
+        await t.enterText(field, 'Ввод в другом чате');
+        expect(c.conversation.draft, 'Ввод в другом чате');
         expect(c.conversation.canSend, isTrue);
         expect(posts, hasLength(2));
         expect(t.takeException(), isNull);

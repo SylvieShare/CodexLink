@@ -55,9 +55,9 @@ class MainActivity : FlutterActivity() {
                         "status" -> result.success(status())
                         "enable" -> {
                             if (!store.preferences.getBoolean("supported", false)) {
-                                result.error("server_upgrade", "电脑服务需升级后才能开启后台通知", null)
+                                result.error("server_upgrade", "Обновите шлюз на компьютере для фоновых уведомлений", null)
                             } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                if (permissionResult != null) result.error("busy", "正在等待系统授权", null)
+                                if (permissionResult != null) result.error("busy", "Ожидаем разрешения системы", null)
                                 else {
                                     permissionResult = result
                                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
@@ -88,7 +88,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             } catch (_: Exception) {
-                result.error("notifications_unavailable", "通知设置未能完成，请重试或检查系统设置", null)
+                result.error("notifications_unavailable", "Не удалось настроить уведомления. Проверьте системные настройки", null)
             }
         }
     }
@@ -134,18 +134,18 @@ class MainActivity : FlutterActivity() {
         if (::channel.isInitialized) channel.invokeMethod("openThread", thread)
     }
     private fun cancelPermission() {
-        permissionResult?.error("cancelled", "登录状态已改变，请重新开启通知", null)
+        permissionResult?.error("cancelled", "Вход выполнен заново. Включите уведомления ещё раз", null)
         permissionResult = null
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != 701 || permissionResult == null) return
         try { enable(); permissionResult?.success(status()) }
-        catch (_: Exception) { permissionResult?.error("notifications_unavailable", "无法启动后台通知", null) }
+        catch (_: Exception) { permissionResult?.error("notifications_unavailable", "Не удалось запустить фоновые уведомления", null) }
         permissionResult = null
     }
     override fun onDestroy() {
-        permissionResult?.error("cancelled", "通知授权已取消", null); permissionResult = null
+        permissionResult?.error("cancelled", "Разрешение на уведомления не получено", null); permissionResult = null
         super.onDestroy()
     }
 }

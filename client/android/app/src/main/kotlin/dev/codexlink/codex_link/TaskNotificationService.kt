@@ -52,15 +52,15 @@ class TaskNotificationService : Service() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(STATUS_CHANNEL, "后台任务提醒连接", NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(NotificationChannel(TASK_CHANNEL, "任务提问、完成与失败", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel(STATUS_CHANNEL, "Фоновое подключение для уведомлений", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(TASK_CHANNEL, "Вопросы и результаты задач", NotificationManager.IMPORTANCE_HIGH))
         }
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Every startForegroundService call must promptly enter foreground, even if config was revoked.
         val notification = builder(STATUS_CHANNEL).setSmallIcon(R.drawable.ic_task_notification)
-            .setContentTitle("CodexLink 任务提醒")
-            .setContentText("正在后台接收提问与任务结果")
+            .setContentTitle("Уведомления CodexLink")
+            .setContentText("Ожидание вопросов и результатов в фоне")
             .setContentIntent(openApp()).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(STATUS_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -104,16 +104,16 @@ class TaskNotificationService : Service() {
                     synchronized(deliveryLock) {
                         if (current(session, expected)) {
                             store.preferences.edit().putBoolean("enabled", false).putString("error",
-                                if (code == 404) "电脑服务需升级后才能开启后台通知" else "通知连接失效，请重新登录并开启通知").commit()
+                                if (code == 404) "Обновите шлюз на компьютере для фоновых уведомлений" else "Подключение для уведомлений истекло. Войдите заново и включите уведомления").commit()
                             connection = "stopped"
                             stopSelf()
                         }
                     }
                     return
                 }
-                if (code != 200) throw InvalidFeed("通知服务返回 HTTP $code，正在重试")
+                if (code != 200) throw InvalidFeed("Служба уведомлений вернула HTTP $code. Повторяем попытку")
                 if (socket.contentType?.startsWith("text/event-stream", ignoreCase = true) != true)
-                    throw InvalidFeed("通知接口没有返回事件流，请检查服务地址或反向代理")
+                    throw InvalidFeed("Сервер не открыл поток уведомлений. Проверьте адрес и настройки прокси")
                 if (!current(session, expected)) return
                 socket.inputStream.bufferedReader(Charsets.UTF_8).use { input ->
                     var event = ""
@@ -142,7 +142,7 @@ class TaskNotificationService : Service() {
                 synchronized(deliveryLock) {
                     if (current(session, expected)) {
                         store.preferences.edit().putBoolean("enabled", false)
-                            .putString("error", "系统通知权限已关闭，请允许通知后重新开启").commit()
+                            .putString("error", "Разрешите системные уведомления и включите их в приложении").commit()
                         stopSelf()
                     }
                 }
@@ -151,11 +151,11 @@ class TaskNotificationService : Service() {
                 // Show a fixed diagnostic without leaking URLs, tokens or server bodies.
                 val reason = when (error) {
                     is InvalidFeed -> error.reason
-                    is UnknownHostException -> "无法解析通知服务地址，正在重试"
-                    is ConnectException -> "无法连接通知服务，请检查网络与电脑服务"
-                    is SocketTimeoutException -> "通知连接超时，请检查网络或代理是否缓冲事件流"
-                    is SSLException -> "通知连接的 HTTPS 证书验证失败，请检查证书配置"
-                    else -> "通知连接已断开，正在重新连接"
+                    is UnknownHostException -> "Не удалось определить адрес службы уведомлений. Повторяем попытку"
+                    is ConnectException -> "Нет связи со службой уведомлений. Проверьте сеть и шлюз на компьютере"
+                    is SocketTimeoutException -> "Истекло время ожидания. Проверьте сеть и буферизацию потока на прокси"
+                    is SSLException -> "При подключении по HTTPS не удалось проверить сертификат. Проверьте его настройки"
+                    else -> "Связь прервана. Переподключаемся"
                 }
                 synchronized(deliveryLock) {
                     if (current(session, expected)) store.preferences.edit().putString("error", reason).apply()
@@ -186,7 +186,7 @@ class TaskNotificationService : Service() {
             val thread = data.getString("threadId")
             val state = data.getString("status")
             val question = if (event == "question") data.getString("questionId") else null
-            val preview = data.optString("preview", "点按查看对应会话").take(240)
+            val preview = data.optString("preview", "Нажмите, чтобы открыть чат").take(240)
             require(id.length <= 513 && thread.length <= 256 &&
                 if (question == null) state in listOf("completed", "failed")
                 else question.length <= 1024 && state in listOf("question", "resolved"))
@@ -206,8 +206,8 @@ class TaskNotificationService : Service() {
             store.preferences.edit().remove("error").apply()
             if (data.optBoolean("gap")) {
                 manager.notify("task-gap", 0, builder(TASK_CHANNEL).setSmallIcon(R.drawable.ic_task_notification)
-                    .setContentTitle("部分任务提醒可能已过期")
-                    .setContentText("点按打开 CodexLink 查看会话最新状态")
+                    .setContentTitle("Некоторые уведомления могли устареть")
+                    .setContentText("Нажмите, чтобы открыть CodexLink и проверить состояние чата")
                     .setContentIntent(openApp()).setAutoCancel(true).build())
             }
             saveCursor(eventId)
@@ -231,7 +231,7 @@ class TaskNotificationService : Service() {
             .putExtra("noticeThread", thread).putExtra("noticeSession", session.identity)
         val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = builder(TASK_CHANNEL).setSmallIcon(R.drawable.ic_task_notification)
-            .setContentTitle(when (state) { "question" -> "Codex 有问题请你回答"; "failed" -> "Codex 本轮任务失败"; else -> "Codex 本轮任务已完成" })
+            .setContentTitle(when (state) { "question" -> "Требуется ваш ответ"; "failed" -> "Шаг завершился с ошибкой"; else -> "Шаг завершён" })
             .setContentText(preview).setStyle(Notification.BigTextStyle().bigText(preview))
             .setContentIntent(pending).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_STATUS)

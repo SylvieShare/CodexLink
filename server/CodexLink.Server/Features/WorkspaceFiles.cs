@@ -13,7 +13,7 @@ public static class WorkspaceFiles
             current = Path.Combine(current, part);
             FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
             if (info.LinkTarget is not null) current = info.ResolveLinkTarget(true)?.FullName
-                ?? throw new ApiException(404, "file_missing", "文件链接已失效。");
+                ?? throw new ApiException(404, "file_missing", "Ссылка на файл устарела.");
         }
         return Path.TrimEndingDirectorySeparator(current);
     }
@@ -21,15 +21,15 @@ public static class WorkspaceFiles
     public static string Resolve(string root, string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Length > 4096 || path.Contains('\0'))
-            throw new ApiException(400, "invalid_path", "文件路径无效。");
+            throw new ApiException(400, "invalid_path", "Недопустимый путь к файлу.");
         if (path.StartsWith("sandbox:", StringComparison.Ordinal)) path = path[8..];
         if (path.StartsWith("file:", StringComparison.Ordinal) && Uri.TryCreate(path, UriKind.Absolute, out var uri)) path = uri.LocalPath;
         var target = Canonical(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
         var allowed = Canonical(root);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!target.StartsWith(Path.EndsInDirectorySeparator(allowed) ? allowed : allowed + Path.DirectorySeparatorChar, comparison))
-            throw new ApiException(403, "file_outside_workspace", "只能访问此会话工作目录内的文件。");
-        if (!File.Exists(target)) throw new ApiException(404, "file_missing", "文件不存在或已被移动。");
+            throw new ApiException(403, "file_outside_workspace", "Можно открывать только файлы из рабочей папки чата.");
+        if (!File.Exists(target)) throw new ApiException(404, "file_missing", "Файл перемещён или удалён.");
         return target;
     }
 

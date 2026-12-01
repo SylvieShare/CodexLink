@@ -16,8 +16,8 @@ void main() {
               children: [
                 ThreadListTile(
                   id: 'active',
-                  title: '正在编写',
-                  subtitle: '项目 · 今天',
+                  title: 'Редактирование',
+                  subtitle: 'Проект · Сегодня',
                   running: true,
                   selected: true,
                   revealed: false,
@@ -28,8 +28,8 @@ void main() {
                 ),
                 ThreadListTile(
                   id: 'idle',
-                  title: '历史记录',
-                  subtitle: '项目 · 昨天',
+                  title: 'История',
+                  subtitle: 'Проект · Вчера',
                   running: false,
                   selected: false,
                   revealed: false,
@@ -52,8 +52,8 @@ void main() {
       );
       expect(active.color, isNot(idle.color));
       expect(active.color!.a, greaterThan(0));
-      expect(find.text('运行中 · 项目 · 今天'), findsOneWidget);
-      expect(find.textContaining('运行中'), findsOneWidget);
+      expect(find.text('В работе · Проект · Сегодня'), findsOneWidget);
+      expect(find.textContaining('В работе'), findsOneWidget);
       expect(active.shape, isA<RoundedRectangleBorder>());
       expect(
         (active.shape as RoundedRectangleBorder).side.style,
@@ -82,8 +82,8 @@ void main() {
                 update = setState;
                 return ThreadListTile(
                   id: 'one',
-                  title: '很长的会话标题用于检验小屏幕',
-                  subtitle: '项目 · 来源\n今天',
+                  title: 'Длинное название чата для проверки маленького экрана',
+                  subtitle: 'Проект · Источник\nСегодня',
                   running: running,
                   closing: closing,
                   selected: false,
@@ -98,38 +98,38 @@ void main() {
           ),
         ),
       );
-      expect(find.byTooltip('归档会话').hitTestable(), findsNothing);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
       await t.drag(
         find.byKey(const ValueKey('thread-open-one')),
         const Offset(150, 0),
       );
       await t.pumpAndSettle();
       expect(calls, isEmpty);
-      expect(find.byTooltip('归档会话').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('关闭会话').hitTestable(), findsOneWidget);
-      expect(t.getCenter(find.byTooltip('关闭会话')).dx, greaterThan(250));
-      await t.tap(find.byTooltip('归档会话'));
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Закрыть чат').hitTestable(), findsOneWidget);
+      expect(t.getCenter(find.byTooltip('Закрыть чат')).dx, greaterThan(250));
+      await t.tap(find.byTooltip('Архивировать чат'));
       await t.pumpAndSettle();
       expect(calls, ['archive']);
-      await t.tap(find.byTooltip('关闭会话'));
+      await t.tap(find.byTooltip('Закрыть чат'));
       expect(calls, ['archive', 'close']);
       update(() => closing = true);
       await t.pumpAndSettle();
-      expect(find.byTooltip('关闭会话'), findsNothing);
-      expect(find.textContaining('等待卸载'), findsOneWidget);
+      expect(find.byTooltip('Закрыть чат'), findsNothing);
+      expect(find.textContaining('Закрывается'), findsOneWidget);
       update(() {
         running = false;
         closing = false;
       });
       await t.pumpAndSettle();
-      expect(find.byTooltip('关闭会话'), findsNothing);
-      expect(find.byTooltip('归档会话').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Закрыть чат'), findsNothing);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
       await t.drag(
         find.byKey(const ValueKey('thread-open-one')),
         const Offset(-130, 0),
       );
       await t.pumpAndSettle();
-      expect(find.byTooltip('归档会话').hitTestable(), findsNothing);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
       expect(t.takeException(), isNull);
     });
   }
@@ -146,8 +146,8 @@ void main() {
                 width: 340,
                 child: ThreadListTile(
                   id: 'one',
-                  title: '会话',
-                  subtitle: '项目 · 今天',
+                  title: 'Чат',
+                  subtitle: 'Проект · Сегодня',
                   running: true,
                   selected: false,
                   revealed: false,
@@ -165,19 +165,19 @@ void main() {
       await mouse.addPointer(location: const Offset(500, 200));
       addTearDown(mouse.removePointer);
       await t.pumpAndSettle();
-      expect(find.byTooltip('归档会话').hitTestable(), findsNothing);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
       await mouse.moveTo(const Offset(150, 35));
       await t.pumpAndSettle();
-      expect(find.byTooltip('关闭会话').hitTestable(), findsOneWidget);
-      await t.tap(find.byTooltip('关闭会话'));
+      expect(find.byTooltip('Закрыть чат').hitTestable(), findsOneWidget);
+      await t.tap(find.byTooltip('Закрыть чат'));
       expect(calls, ['close']);
       await mouse.moveTo(const Offset(500, 200));
       FocusManager.instance.primaryFocus?.unfocus();
       await t.pumpAndSettle();
-      expect(find.byTooltip('归档会话').hitTestable(), findsNothing);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsNothing);
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pumpAndSettle();
-      expect(find.byTooltip('归档会话').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Архивировать чат').hitTestable(), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
@@ -205,8 +205,8 @@ void main() {
                 update = setState;
                 return ThreadListTile(
                   id: 'one',
-                  title: '会话标题',
-                  subtitle: '项目 · 今天',
+                  title: 'Название чата',
+                  subtitle: 'Проект · Сегодня',
                   running: running,
                   selected: false,
                   revealed: false,
@@ -226,24 +226,24 @@ void main() {
       await t.drag(tile, const Offset(150, 0));
       await t.pumpAndSettle();
       expect(calls, isEmpty);
-      expect(find.text('归档会话'), findsNothing);
+      expect(find.text('Архивировать чат'), findsNothing);
       await t.longPress(tile);
       await t.pumpAndSettle();
       expect(calls, isEmpty);
-      expect(find.text('归档会话'), findsOneWidget);
-      expect(find.text('关闭会话'), findsOneWidget);
-      await t.tap(find.text('取消'));
+      expect(find.text('Архивировать чат'), findsOneWidget);
+      expect(find.text('Закрыть чат'), findsOneWidget);
+      await t.tap(find.text('Отмена'));
       await t.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(calls, isEmpty);
       await t.longPress(tile);
       await t.pumpAndSettle();
-      await t.tap(find.text('归档会话'));
+      await t.tap(find.text('Архивировать чат'));
       await t.pumpAndSettle();
       expect(calls, ['archive']);
       await t.longPress(tile);
       await t.pumpAndSettle();
-      await t.tap(find.text('关闭会话'));
+      await t.tap(find.text('Закрыть чат'));
       await t.pumpAndSettle();
       expect(calls, ['archive', 'close']);
       await t.longPress(tile);
@@ -253,9 +253,9 @@ void main() {
         archived = true;
       });
       await t.pumpAndSettle();
-      expect(find.text('关闭会话'), findsNothing);
-      expect(find.text('归档会话'), findsNothing);
-      await t.tap(find.text('恢复会话'));
+      expect(find.text('Закрыть чат'), findsNothing);
+      expect(find.text('Архивировать чат'), findsNothing);
+      await t.tap(find.text('Восстановить чат'));
       await t.pumpAndSettle();
       expect(calls, ['archive', 'close', 'restore']);
       update(() => busy = true);
@@ -283,8 +283,8 @@ void main() {
                 for (var i = 0; i < 15; i++)
                   ThreadListTile(
                     id: '$i',
-                    title: '会话 $i',
-                    subtitle: '项目\n今天',
+                    title: 'Чат $i',
+                    subtitle: 'Проект\nСегодня',
                     running: false,
                     selected: false,
                     revealed: false,
@@ -299,10 +299,10 @@ void main() {
         ),
       ),
     );
-    final before = t.getTopLeft(find.text('会话 1')).dy;
+    final before = t.getTopLeft(find.text('Чат 1')).dy;
     await t.drag(find.byType(ListView), const Offset(0, -150));
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.text('会话 1')).dy, lessThan(before));
+    expect(t.getTopLeft(find.text('Чат 1')).dy, lessThan(before));
     expect(reveals, 0);
     expect(actions, 0);
     expect(t.takeException(), isNull);

@@ -19,7 +19,7 @@ class PermissionPicker extends StatelessWidget {
     final selected = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('会话权限'),
+        title: const Text('Права чата'),
         contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
         content: SizedBox(
           width: 440,
@@ -28,7 +28,7 @@ class PermissionPicker extends StatelessWidget {
             builder: (context, _) => FutureBuilder<List<JsonMap>>(
               future: options,
               builder: (context, snapshot) {
-                if (snapshot.hasError) return Text('无法读取权限：${snapshot.error}');
+                if (snapshot.hasError) return Text('Не удалось прочитать права: ${snapshot.error}');
                 if (!snapshot.hasData) {
                   return const SizedBox(
                     height: 80,
@@ -43,7 +43,7 @@ class PermissionPicker extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
-                          '当前：${controller.permissionLabel} · 对后续轮次生效',
+                          'Сейчас: ${controller.permissionLabel} · Применится со следующего шага',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -85,7 +85,7 @@ class PermissionPicker extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+            child: const Text('Отмена'),
           ),
         ],
       ),
@@ -101,8 +101,8 @@ class PermissionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: controller.canChangePermissions
-        ? '切换会话权限'
-        : '权限：${controller.permissionLabel}；执行结束并暂停 Goal 后可切换',
+        ? 'Изменить права чата'
+        : 'Права: ${controller.permissionLabel}. Завершите шаг и приостановите цель для смены прав',
     child: TextButton.icon(
       key: const ValueKey('permission-picker'),
       onPressed: controller.canChangePermissions ? () => _open(context) : null,

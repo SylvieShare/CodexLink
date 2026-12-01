@@ -42,8 +42,8 @@ void main() {
       ..model = 'gpt-6-astra'
       ..effort = 'xhigh'
       ..serviceTierKnown = true
-      ..draft = '保留草稿'
-      ..permissions = {'preset': 'full-access', 'label': '完全访问'};
+      ..draft = 'Сохранить черновик'
+      ..permissions = {'preset': 'full-access', 'label': 'Полный доступ'};
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -59,7 +59,7 @@ void main() {
     final button = find.byKey(const ValueKey('fast-mode-toggle'));
     expect(
       t.getCenter(button).dx,
-      lessThan(t.getCenter(find.byTooltip('模型与推理强度')).dx),
+      lessThan(t.getCenter(find.byTooltip('Модель и глубина рассуждений')).dx),
     );
     expect(t.widget<IconButton>(button).isSelected, isFalse);
     await t.tap(button);
@@ -82,10 +82,10 @@ void main() {
     reply.complete(json({'serviceTier': 'default', 'serviceTierKnown': true}));
     await t.pumpAndSettle();
     expect(t.widget<IconButton>(button).isSelected, isFalse);
-    expect(conversation.draft, '保留草稿');
+    expect(conversation.draft, 'Сохранить черновик');
     expect(conversation.model, 'gpt-6-astra');
     expect(conversation.effort, 'xhigh');
-    expect(conversation.permissionLabel, '完全访问');
+    expect(conversation.permissionLabel, 'Полный доступ');
     expect(writes, hasLength(2));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox.shrink());
@@ -104,7 +104,7 @@ void main() {
             final id = r.url.path.split('/').last;
             return json({
               'thread': {'id': id},
-              'permissions': {'preset': 'default', 'label': '默认'},
+              'permissions': {'preset': 'default', 'label': 'Стандартные'},
               'serviceTierKnown': true,
               'serviceTier': id == 'fast' ? 'priority' : null,
             });
@@ -122,25 +122,25 @@ void main() {
       c.handleEvent('thread/settings/updated', {
         'threadId': 'fast',
         'threadSettings': {'serviceTier': 'priority'},
-        'permissions': {'label': '完全访问'},
+        'permissions': {'label': 'Полный доступ'},
       });
       expect(c.fastMode, isFalse);
-      expect(c.permissionLabel, '默认');
+      expect(c.permissionLabel, 'Стандартные');
       c.handleEvent('thread/settings/updated', {
         'threadId': 'standard',
         'threadSettings': {'serviceTier': 'fast'},
-        'permissions': {'label': '完全访问'},
+        'permissions': {'label': 'Полный доступ'},
       });
       expect(c.fastMode, isTrue);
-      expect(c.permissionLabel, '完全访问');
+      expect(c.permissionLabel, 'Полный доступ');
       await c.reload();
       expect(c.fastMode, isFalse);
-      expect(c.permissionLabel, '默认');
+      expect(c.permissionLabel, 'Стандартные');
       expect(writes, isEmpty);
       c.runtimeStopped();
       expect(c.serviceTierKnown, isFalse);
       expect(c.canChangeSpeed, isFalse);
-      expect(c.permissionLabel, '权限未知');
+      expect(c.permissionLabel, 'Права неизвестны');
     },
   );
 

@@ -14,7 +14,7 @@ Future<ClientInstallation> readClientInstallation() async {
     final info = await const MethodChannel('codexlink/app_info')
         .invokeMapMethod<String, dynamic>('read');
     final version = info?['version'] as String?;
-    if (parseVersion(version) == null) throw StateError('无法读取 App 版本');
+    if (parseVersion(version) == null) throw StateError('Не удалось определить версию приложения');
     return ClientInstallation(
       version: version!,
       platform: 'android',

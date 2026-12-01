@@ -15,7 +15,7 @@ class SvgPreview extends StatelessWidget {
     onElementCreated: (element) {
       final img = element as web.HTMLImageElement;
       img.src = 'data:image/svg+xml;base64,${base64Encode(bytes)}';
-      img.alt = 'SVG 动画预览';
+      img.alt = 'Просмотр анимации';
       img.style.width = '100%';
       img.style.height = '100%';
       img.style.objectFit = 'contain';

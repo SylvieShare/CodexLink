@@ -33,13 +33,13 @@ void main() {
       30,
       (i) => {
         'id': 'thread-$i',
-        'preview': '会话 $i',
+        'preview': 'Чат $i',
         'cwd': '/workspace/project',
         'updatedAt': 1792756800,
       },
     );
     c.projects = [
-      {'id': 'p', 'name': '测试项目'},
+      {'id': 'p', 'name': 'Тестовый проект'},
     ];
     for (final size in [const Size(390, 690), const Size(320, 568)]) {
       t.view.physicalSize = size;
@@ -57,30 +57,30 @@ void main() {
       await t.pumpAndSettle();
       final list = find.byKey(const ValueKey('thread-list'));
       expect(t.getSize(list).height / size.height, greaterThan(.70));
-      expect(find.text('会话 4').hitTestable(), findsOneWidget);
-      expect(find.text('今日 Token'), findsNothing);
-      expect(find.byTooltip('新建会话').hitTestable(), findsOneWidget);
+      expect(find.text('Чат 4').hitTestable(), findsOneWidget);
+      expect(find.text('Токены за сегодня'), findsNothing);
+      expect(find.byTooltip('Создать чат').hitTestable(), findsOneWidget);
       expect(t.takeException(), isNull);
     }
-    await t.tap(find.byTooltip('会话范围：全部本机会话'));
+    await t.tap(find.byTooltip('Показать: Все чаты компьютера'));
     await t.pumpAndSettle();
     expect(
-      find.widgetWithText(CheckedPopupMenuItem<String>, '测试项目').hitTestable(),
+      find.widgetWithText(CheckedPopupMenuItem<String>, 'Тестовый проект').hitTestable(),
       findsOneWidget,
     );
     await t.tapAt(const Offset(5, 400));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('更多会话操作'));
+    await t.tap(find.byTooltip('Действия с чатами'));
     await t.pumpAndSettle();
-    expect(find.text('新建 Goal').hitTestable(), findsOneWidget);
-    expect(find.text('查看已归档会话').hitTestable(), findsOneWidget);
-    expect(find.text('刷新会话').hitTestable(), findsOneWidget);
+    expect(find.text('Новая цель').hitTestable(), findsOneWidget);
+    expect(find.text('Открыть архив').hitTestable(), findsOneWidget);
+    expect(find.text('Обновить список').hitTestable(), findsOneWidget);
     await t.tapAt(const Offset(5, 450));
     await t.pumpAndSettle();
-    await t.tap(find.text('账号与用量'));
+    await t.tap(find.text('Аккаунт и расход'));
     await t.pumpAndSettle();
-    expect(find.text('账号用量'), findsOneWidget);
-    expect(find.text('今日 Token'), findsOneWidget);
+    expect(find.text('Расход аккаунта'), findsOneWidget);
+    expect(find.text('Токены за сегодня'), findsOneWidget);
     expect(t.takeException(), isNull);
     // Search remains usable when browser chrome and keyboard reduce the height.
     await t.pumpWidget(const SizedBox.shrink());
@@ -95,7 +95,7 @@ void main() {
         ),
       ),
     );
-    await t.enterText(find.byType(TextField), '会话');
+    await t.enterText(find.byType(TextField), 'Чат');
     await t.pump();
     expect(
       t.getSize(find.byKey(const ValueKey('thread-list'))).height,
@@ -118,17 +118,17 @@ void main() {
           if (r.url.path.endsWith('/items')) return response({'data': []});
           if (r.url.path.endsWith('/goal')) return response({'goal': null});
           return response({
-            'thread': {'id': 't', 'preview': '返回键测试'},
+            'thread': {'id': 't', 'preview': 'Проверка возврата'},
           });
         }),
       ),
     );
     addTearDown(c.dispose);
     c.threads = [
-      {'id': 't', 'preview': '返回键测试'},
+      {'id': 't', 'preview': 'Проверка возврата'},
     ];
     await t.pumpWidget(MaterialApp(home: HomeScreen(controller: c)));
-    await t.tap(find.text('返回键测试'));
+    await t.tap(find.text('Проверка возврата'));
     await t.pumpAndSettle();
     expect(find.byType(Composer), findsOneWidget);
     await t.enterText(
@@ -136,7 +136,7 @@ void main() {
         of: find.byType(Composer),
         matching: find.byType(TextField),
       ),
-      '未发送的草稿',
+      'Неотправленный черновик',
     );
     await t.pump();
     // The same navigation signal used by Android's system back dispatcher.
@@ -145,13 +145,13 @@ void main() {
     expect(find.byType(Composer), findsNothing);
     expect(find.byKey(const ValueKey('thread-list')), findsOneWidget);
     expect(c.conversation.threadId, 't');
-    expect(c.conversation.draft, '未发送的草稿');
+    expect(c.conversation.draft, 'Неотправленный черновик');
     expect(calls.every((r) => r.method == 'GET'), isTrue);
     expect(
       t.widget<PopScope>(find.byWidgetPredicate((w) => w is PopScope)).canPop,
       isTrue,
     );
-    await t.tap(find.text('返回键测试'));
+    await t.tap(find.text('Проверка возврата'));
     await t.pumpAndSettle();
     expect(
       t
@@ -163,7 +163,7 @@ void main() {
           )
           .controller!
           .text,
-      '未发送的草稿',
+      'Неотправленный черновик',
     );
     expect(t.takeException(), isNull);
   });
@@ -176,7 +176,7 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
       final calls = <http.Request>[];
-      final text = '完整目标内容 ${'需要在详情中阅读。' * 30}';
+      final text = 'Полный текст цели ${'Подробности доступны в описании.' * 30}';
       final c = ready(
         ApiClient(
           client: MockClient((r) async {
@@ -207,8 +207,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('active-goal-bar')), findsNothing);
       expect(find.text(text), findsNothing);
-      expect(find.byTooltip('查看 Goal'), findsNothing);
-      expect(find.byTooltip('设置 Goal'), findsNothing);
+      expect(find.byTooltip('Открыть цель'), findsNothing);
+      expect(find.byTooltip('Задать цель'), findsNothing);
       c.conversation.goal = {'objective': text, 'status': 'active'};
       c.conversation.notifyListeners();
       await t.pumpAndSettle();
@@ -218,26 +218,26 @@ void main() {
         t.getBottomLeft(bar).dy,
         lessThan(t.getTopLeft(find.byType(Composer)).dy + 1),
       );
-      expect(find.text('暂停目标'), findsNothing);
-      expect(find.byTooltip('暂停目标'), findsOneWidget);
+      expect(find.text('Приостановить цель'), findsNothing);
+      expect(find.byTooltip('Приостановить цель'), findsOneWidget);
       await t.tap(find.text(text));
       await t.pumpAndSettle();
       expect(find.widgetWithText(SelectableText, text), findsOneWidget);
-      await t.tap(find.text('关闭'));
+      await t.tap(find.text('Закрыть'));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('暂停目标'));
+      await t.tap(find.byTooltip('Приостановить цель'));
       await t.pumpAndSettle();
       expect(c.conversation.goal?['status'], 'paused');
-      expect(find.byTooltip('继续目标'), findsOneWidget);
-      await t.tap(find.byTooltip('继续目标'));
+      expect(find.byTooltip('Продолжить работу над целью'), findsOneWidget);
+      await t.tap(find.byTooltip('Продолжить работу над целью'));
       await t.pumpAndSettle();
       expect(c.conversation.goal?['status'], 'active');
-      await t.tap(find.byTooltip('编辑目标'));
+      await t.tap(find.byTooltip('Изменить цель'));
       await t.pumpAndSettle();
-      expect(find.widgetWithText(TextField, '目标'), findsOneWidget);
-      await t.tap(find.text('取消'));
+      expect(find.widgetWithText(TextField, 'Цель'), findsOneWidget);
+      await t.tap(find.text('Отмена'));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('删除目标'));
+      await t.tap(find.byTooltip('Удалить цель'));
       await t.pumpAndSettle();
       expect(calls.last.method, 'DELETE');
       expect(find.byKey(const ValueKey('active-goal-bar')), findsNothing);
@@ -257,7 +257,7 @@ void main() {
           return response({
             'data': List.generate(
               20,
-              (i) => {'id': 'next-$i', 'preview': '下一页 $i'},
+              (i) => {'id': 'next-$i', 'preview': 'Следующая страница $i'},
             ),
             'nextCursor': null,
           });
@@ -267,13 +267,13 @@ void main() {
     addTearDown(c.dispose);
     c.threads = List.generate(
       30,
-      (i) => {'id': 'first-$i', 'preview': '第一批 $i'},
+      (i) => {'id': 'first-$i', 'preview': 'Первая страница $i'},
     );
     c.threadCursor = 'next';
     await t.pumpWidget(MaterialApp(home: HomeScreen(controller: c)));
     await t.pumpAndSettle();
     expect(calls, 0);
-    expect(find.text('加载更多会话'), findsNothing);
+    expect(find.text('Ещё чаты'), findsNothing);
     await t.drag(
       find.byKey(const ValueKey('thread-list')),
       const Offset(0, -3500),
@@ -294,7 +294,7 @@ void main() {
         'item': {
           'id': 'm$n',
           'type': 'agentMessage',
-          'text': '消息 $n\n${'这一段用来检查阅读位置。\n' * 10}',
+          'text': 'Сообщение $n\n${'Текст для проверки положения прокрутки.\n' * 10}',
         },
       };
       final c = ready(
@@ -328,7 +328,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('加载更早消息'), findsNothing);
+      expect(find.text('Загрузить предыдущие сообщения'), findsNothing);
       await t.drag(
         find.byKey(const ValueKey('conversation-history')),
         const Offset(0, 6000),

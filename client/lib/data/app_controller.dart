@@ -89,12 +89,12 @@ class AppController extends ChangeNotifier {
   int get maxFileBytes =>
       (status['maxFileBytes'] as num?)?.toInt() ?? 25 * 1024 * 1024;
   String get connectionLabel => switch (connection) {
-    ConnectionState.offline => '连接已断开',
-    ConnectionState.connecting => startingRuntime ? '正在启动 Codex' : '正在连接',
-    ConnectionState.syncing => '恢复会话中',
-    ConnectionState.connected => '已连接',
-    ConnectionState.loginRequired => '需要登录',
-    ConnectionState.codexUnavailable => 'Codex 不可用',
+    ConnectionState.offline => 'Нет связи',
+    ConnectionState.connecting => startingRuntime ? 'Запуск помощника' : 'Подключение',
+    ConnectionState.syncing => 'Восстановление чата',
+    ConnectionState.connected => 'Подключено',
+    ConnectionState.loginRequired => 'Требуется вход',
+    ConnectionState.codexUnavailable => 'Помощник недоступен',
   };
   bool get usable => authenticated && connection == ConnectionState.connected;
 
@@ -279,7 +279,7 @@ class AppController extends ChangeNotifier {
     if (!usable ||
         !threadActionsSupported ||
         !const {'archive', 'unarchive', 'close'}.contains(action)) {
-      throw const ApiError('当前连接不支持会话操作，请更新服务端并等待连接恢复。');
+      throw const ApiError('Операция недоступна. Обновите шлюз и дождитесь подключения.');
     }
     if (threadActionBusy(id)) return;
     if (conversation.threadId == id &&
@@ -287,7 +287,7 @@ class AppController extends ChangeNotifier {
             conversation.uncertain ||
             conversation.permissionsBusy ||
             conversation.queueActionBusy)) {
-      throw const ApiError('请先等待此会话的提交完成并核对结果，再操作会话。');
+      throw const ApiError('Дождитесь отправки и проверьте результат перед изменением чата.');
     }
     final generation = _accountGeneration;
     final requestId = newRequestId();
@@ -491,7 +491,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> createThread({String? project, String? path}) async {
     if (project == null && path == null) {
-      throw const ApiError('请选择 Codex 项目或主机目录。');
+      throw const ApiError('Выберите проект или папку на компьютере.');
     }
     busy = true;
     notifyListeners();

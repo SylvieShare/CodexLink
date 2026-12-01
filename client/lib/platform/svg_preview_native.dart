@@ -28,13 +28,13 @@ class _SvgPreviewState extends State<SvgPreview> {
           ),
         )
         ..loadHtmlString(
-          '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>html,body{margin:0;width:100%;height:100%;background:transparent}img{width:100%;height:100%;object-fit:contain}</style><img src="data:image/svg+xml;base64,${base64Encode(widget.bytes)}" alt="SVG 动画预览">',
+          '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>html,body{margin:0;width:100%;height:100%;background:transparent}img{width:100%;height:100%;object-fit:contain}</style><img src="data:image/svg+xml;base64,${base64Encode(widget.bytes)}" alt="Просмотр анимации">',
         );
     }
   }
 
   @override
   Widget build(BuildContext context) => _web == null
-      ? const Center(child: Text('请下载后在浏览器打开 SVG 动画。'))
+      ? const Center(child: Text('Скачайте файл и откройте анимацию в браузере.'))
       : WebViewWidget(controller: _web!);
 }

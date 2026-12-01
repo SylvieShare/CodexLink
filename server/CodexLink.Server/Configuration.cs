@@ -27,7 +27,7 @@ public sealed class Configuration(string dataDirectory, GatewayConfig value)
     public GatewayConfig Value { get; } = value;
     public ProjectConfig ProjectForPath(string path)
     {
-        if (!System.IO.Path.IsPathFullyQualified(path)) throw new ApiException(409, "invalid_thread_directory", "Codex 会话没有有效的工作目录。");
+        if (!System.IO.Path.IsPathFullyQualified(path)) throw new ApiException(409, "invalid_thread_directory", "У чата нет доступной рабочей папки.");
         var full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
         return new ProjectConfig("local-" + HashToken(OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full)[..16],
                 new DirectoryInfo(full).Name, full);
@@ -49,29 +49,29 @@ public sealed class Configuration(string dataDirectory, GatewayConfig value)
         string? Arg(string name) => Array.IndexOf(args, name) is var i && i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         if (args.Contains("--init"))
         {
-            if (File.Exists(file)) throw new InvalidOperationException($"配置已存在：{file}。请编辑它或使用 --create-token。");
+            if (File.Exists(file)) throw new InvalidOperationException($"Файл настроек уже существует: {file}. Измените его или используйте --create-token.");
         }
         if (args.Contains("--init") || args.Contains("--create-token"))
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             var id = Guid.NewGuid().ToString("N");
-            config = config with { Devices = [.. config.Devices, new(id, Arg("--name") ?? "我的设备", HashToken(token))] };
+            config = config with { Devices = [.. config.Devices, new(id, Arg("--name") ?? "Моё устройство", HashToken(token))] };
             await WritePrivateAsync(file, JsonSerializer.Serialize(config, JsonContext.Default.GatewayConfig));
             var tokenFile = System.IO.Path.GetFullPath(Arg("--output") ?? System.IO.Path.Combine(dir, "access-token.txt"));
             await WritePrivateAsync(tokenFile, token + "\n");
-            Console.WriteLine($"配置：{file}\n访问密钥已写入：{tokenFile}\n设备 ID：{id}\n密钥仅用于连接 CodexLink，不是 Codex 账号密钥。");
+            Console.WriteLine($"Настройки: {file}\nКлюч доступа сохранён в {tokenFile}\nИдентификатор устройства: {id}\nКлюч доступа предназначен только для подключения к CodexLink.");
             return null;
         }
         if (Arg("--revoke-token") is { } revoke)
         {
             config = config with { Devices = config.Devices.Where(d => d.Id != revoke).ToArray() };
             await WritePrivateAsync(file, JsonSerializer.Serialize(config, JsonContext.Default.GatewayConfig));
-            Console.WriteLine("设备已移除；重启网关后生效。");
+            Console.WriteLine("Устройство удалено. Перезапустите шлюз для применения.");
             return null;
         }
         if (!File.Exists(file) || config.Devices.Length == 0)
-            throw new InvalidOperationException("请先运行 --init，生成配置和访问密钥。");
-        if (config.MaxFileBytes <= 0 || config.MaxStorageBytes < config.MaxFileBytes) throw new InvalidOperationException("附件容量配置无效。");
+            throw new InvalidOperationException("Сначала выполните --init для создания настроек и ключа доступа.");
+        if (config.MaxFileBytes <= 0 || config.MaxStorageBytes < config.MaxFileBytes) throw new InvalidOperationException("Некорректное ограничение для вложений.");
         _ = TimeZoneInfo.FindSystemTimeZoneById(config.TimeZone);
         return new Configuration(dir, config);
     }

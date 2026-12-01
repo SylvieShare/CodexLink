@@ -50,11 +50,11 @@ app.Use(async (context, next) =>
             auth.CheckOrigin(context);
             if (context.Request.Path != "/api/auth/session" || context.Request.Method != "POST")
             {
-                var device = auth.Authenticate(context) ?? throw new ApiException(401, "unauthorized", "访问密钥无效或登录已过期。");
+                var device = auth.Authenticate(context) ?? throw new ApiException(401, "unauthorized", "Ключ недействителен или срок входа истёк.");
                 context.Items["deviceId"] = device.Id;
             }
             if (context.Request.Method is "POST" or "PUT" && context.Request.Path != "/api/attachments" &&
-                !context.Request.HasJsonContentType()) throw new ApiException(415, "json_required", "请求需要 application/json。");
+                !context.Request.HasJsonContentType()) throw new ApiException(415, "json_required", "Для запроса нужен application/json.");
         }
         await next(context);
     }
@@ -64,9 +64,9 @@ app.Use(async (context, next) =>
         var error = exception switch
         {
             ApiException api => api,
-            BadHttpRequestException bad => new ApiException(bad.StatusCode, "invalid_request", "请求格式或大小无效。"),
-            JsonException => new ApiException(400, "invalid_json", "JSON 请求格式无效。"),
-            _ => new ApiException(500, "internal_error", "服务端发生错误，请查看主机日志。")
+            BadHttpRequestException bad => new ApiException(bad.StatusCode, "invalid_request", "Неверный формат или размер запроса."),
+            JsonException => new ApiException(400, "invalid_json", "Некорректный формат данных в запросе."),
+            _ => new ApiException(500, "internal_error", "Ошибка шлюза. Подробности в журнале компьютера.")
         };
         app.Logger.LogWarning("Request failed {Method} {Path} {Status} {Code} ({Kind})", context.Request.Method, context.Request.Path, error.Status, error.Code, exception.GetType().Name);
         context.Response.StatusCode = error.Status;
@@ -79,10 +79,10 @@ static IResult JsonResult(JsonNode? node, int status = 200) => TypedResults.Json
 app.MapPost("/api/auth/session", (LoginRequest request, HttpContext context, DeviceAuth auth) =>
 {
     auth.CheckLoginRate(context);
-    var device = auth.Authenticate(request.Token) ?? throw new ApiException(401, "unauthorized", "访问密钥不正确。");
+    var device = auth.Authenticate(request.Token) ?? throw new ApiException(401, "unauthorized", "Неверный ключ доступа.");
     var localHttp = StartupInfo.IsPrivateHttp(context, configuration);
     if (!localHttp && !context.Request.IsHttps && !(configuration.Value.PublicOrigin?.StartsWith("https://", StringComparison.Ordinal) ?? false))
-        throw new ApiException(400, "https_required", "远程网页登录必须使用 HTTPS；请配置 HTTPS 入口和 publicOrigin。");
+        throw new ApiException(400, "https_required", "Для удалённого входа через браузер нужен HTTPS. Настройте HTTPS и параметр publicOrigin.");
     context.Response.Cookies.Append(DeviceAuth.CookieName, request.Token, new CookieOptions
     {
         HttpOnly = true,
@@ -149,7 +149,7 @@ app.MapGet("/api/threads/{id}/file", async (string id, string path, bool? downlo
     var project = await sessions.AuthorizeAsync(id, ct);
     var file = WorkspaceFiles.Resolve(project.Path, path);
     if (download != true && new FileInfo(file).Length > 32 * 1024 * 1024)
-        throw new ApiException(413, "preview_too_large", "文件超过 32 MiB，请使用下载按钮打开。");
+        throw new ApiException(413, "preview_too_large", "Размер файла превышает 32 МиБ. Используйте кнопку скачивания.");
     context.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:;";
     return TypedResults.PhysicalFile(file, WorkspaceFiles.ContentType(file), download == true ? Path.GetFileName(file) : null, enableRangeProcessing: true);
 });
@@ -188,7 +188,7 @@ app.MapGet("/api/account/usage", async (bool? refresh, AccountUsage account, Can
 app.MapGet("/api/approvals", (CodexRpc rpc) => JsonResult(rpc.Approvals));
 app.MapPost("/api/approvals/{id}", async (string id, ApprovalRequest request, CodexRpc rpc) =>
 {
-    if (request.Result.ValueKind != JsonValueKind.Object) throw new ApiException(400, "invalid_approval", "审批响应必须是对象。");
+    if (request.Result.ValueKind != JsonValueKind.Object) throw new ApiException(400, "invalid_approval", "Ответ на запрос разрешения должен быть объектом.");
     await rpc.AnswerAsync(id, JsonNode.Parse(request.Result.GetRawText())!);
     return TypedResults.NoContent();
 });
