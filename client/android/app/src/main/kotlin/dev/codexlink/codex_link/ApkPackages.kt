@@ -1,7 +1,9 @@
 package dev.codexlink.codex_link
 
+import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -11,11 +13,15 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+
+private const val APK_MIME = "application/vnd.android.package-archive"
 
 private class BuildChanged : IOException("Сборка изменилась. Проверьте обновлённую карточку.")
 
@@ -111,6 +117,7 @@ internal class ApkPackages(private val activity: MainActivity, private val chann
                     "preview" -> preview(args["bytes"] as ByteArray)
                     "status" -> status(args["package"] as String)
                     "install" -> install(args)
+                    "saveToDownloads" -> saveToDownloads(cachedPackage(args), args["name"] as String)
                     else -> throw IOException("Неизвестная операция.")
                 }
                 activity.runOnUiThread { result.success(value) }
@@ -121,10 +128,75 @@ internal class ApkPackages(private val activity: MainActivity, private val chann
         }
     }
 
-    private fun install(args: Map<*, *>): Map<String, Any?> {
+    private fun cachedPackage(args: Map<*, *>): File {
         val file = File(args["path"] as String).canonicalFile
         require(file.parentFile == File(activity.cacheDir, "codexlink-apk").canonicalFile &&
             file.isFile && file.name.endsWith(".apk") && file.length() in 1..(512L * 1024 * 1024))
+        return file
+    }
+
+    private fun saveToDownloads(file: File, requestedName: String): String {
+        val name = requestedName.substringAfterLast('/').substringAfterLast('\\').trim()
+            .map { if (it.isISOControl() || it in "<>:\"|?*") '_' else it }.joinToString("")
+        if (!name.endsWith(".apk", ignoreCase = true) || name.length <= 4) {
+            throw IOException("Некорректное имя APK.")
+        }
+        if (Build.VERSION.SDK_INT < 29) return saveLegacyDownload(file, name)
+
+        val resolver = activity.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Не удалось создать файл в «Загрузках».")
+        try {
+            val stream = resolver.openOutputStream(uri, "w") ?: throw IOException("Не удалось открыть файл для записи.")
+            stream.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) != 1) throw IOException("Не удалось завершить сохранение APK.")
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        // MediaStore chooses a unique display name when the file already exists.
+        return runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: name
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveLegacyDownload(file: File, name: String): String {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Папка «Загрузки» недоступна.")
+        val part = File.createTempFile(".codexlink-", ".part", dir)
+        try {
+            part.outputStream().use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+            var target = File(dir, name)
+            var number = 1
+            while (!target.createNewFile()) {
+                target = File(dir, "${name.dropLast(4)} ($number)${name.takeLast(4)}")
+                number++
+            }
+            if (!part.renameTo(target)) {
+                target.delete()
+                throw IOException("Не удалось завершить сохранение APK.")
+            }
+            runCatching {
+                activity.getSystemService(DownloadManager::class.java).addCompletedDownload(
+                    target.name, target.name, false, APK_MIME, target.absolutePath, target.length(), false)
+            }
+            return target.name
+        } finally { part.delete() }
+    }
+
+    private fun install(args: Map<*, *>): Map<String, Any?> {
+        val file = cachedPackage(args)
         val pkg = info(file)
         val name = pkg.packageName
         if (args["package"] != null && (args["package"] != name || (args["code"] as? Number)?.toLong() != pkg.code()))

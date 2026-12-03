@@ -23,6 +23,7 @@ class MainActivity : FlutterActivity() {
     private val visibilityOwner = Any()
     private var visibleThread: String? = null
     private var packagePermission: MethodChannel.Result? = null
+    private var downloadPermission: MethodChannel.Result? = null
     private lateinit var packages: ApkPackages
     private var refreshInsetsOnReturn = false
     private var resumed = false
@@ -50,10 +51,25 @@ class MainActivity : FlutterActivity() {
                             startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName")), 740)
                         }
-                    "preview", "status", "install" -> packages.handle(call.method, call.arguments as Map<*, *>, result)
+                    "allowDownloads" -> {
+                        if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(true)
+                        } else if (downloadPermission != null) {
+                            result.error("busy", "Ожидаем разрешения Android.", null)
+                        } else {
+                            downloadPermission = result
+                            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 742)
+                        }
+                    }
+                    "preview", "status", "install", "saveToDownloads" -> packages.handle(call.method, call.arguments as Map<*, *>, result)
                     else -> result.notImplemented()
                 }
             } catch (_:Exception) {
+                if (call.method == "allowDownloads") {
+                    downloadPermission = null
+                    result.error("apk_download", "Не удалось получить доступ к «Загрузкам».", null)
+                    return@setMethodCallHandler
+                }
                 if(call.method=="allowSource") packagePermission=null
                 result.error("package_install","Не удалось открыть установщик. Проверьте APK и разрешения.",null)
             }
@@ -234,6 +250,11 @@ class MainActivity : FlutterActivity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 742) {
+            downloadPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            downloadPermission = null
+            return
+        }
         if (requestCode != 701 || permissionResult == null) return
         try { enable(); permissionResult?.success(status()) }
         catch (_: Exception) { permissionResult?.error("notifications_unavailable", "Не удалось запустить фоновые уведомления", null) }
@@ -248,6 +269,8 @@ class MainActivity : FlutterActivity() {
         }
     }
     override fun onDestroy() {
+        downloadPermission?.error("cancelled", "Разрешение на сохранение не получено.", null)
+        downloadPermission = null
         packagePermission?.error("cancelled","Разрешение не подтверждено.",null); packagePermission=null
         TaskNotificationService.updateVisibleThread(visibilityOwner, null)
         permissionResult?.error("cancelled", "Разрешение на уведомления не получено", null); permissionResult = null

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:codex_link/data/api_client.dart';
 import 'package:codex_link/data/apk_build.dart';
 import 'package:codex_link/data/conversation_controller.dart';
@@ -42,6 +44,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.byType(ApkCard), findsOneWidget);
+      expect(find.byTooltip('Скачать APK в «Загрузки»'), findsOneWidget);
       expect(t.widget<ApkCard>(find.byType(ApkCard)).name, 'my app.apk');
       expect(requests, hasLength(1));
       expect(requests.single.url.queryParameters['apkPreview'], 'true');
@@ -103,4 +106,56 @@ void main() {
     expect(model.statusLabel, 'Установлено · 2.0');
     expect(native, ['preview', 'status']);
   });
+  test(
+    'saving an APK transfers the original bytes and leaves installation alone',
+    () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'codexlink-download-test',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      messenger.setMockMethodCallHandler(paths, (_) async => temp.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      const native = MethodChannel('codexlink/packages');
+      final calls = <String>[];
+      final bytes = [80, 75, 0, 3, 255];
+      File? staged;
+      messenger.setMockMethodCallHandler(native, (call) async {
+        calls.add(call.method);
+        if (call.method == 'allowDownloads') return true;
+        if (call.method == 'saveToDownloads') {
+          expect(call.arguments['name'], 'Сборка 1.apk');
+          staged = File(call.arguments['path'] as String);
+          expect(await staged!.readAsBytes(), bytes);
+          return 'Сборка 1 (1).apk';
+        }
+        fail('Unexpected: ${call.method}');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(native, null));
+      final api = ApiClient(
+        client: MockClient((r) async {
+          expect(r.headers['authorization'], 'Bearer device');
+          expect(r.url.queryParameters.containsKey('apkPreview'), isFalse);
+          return http.Response.bytes(bytes, 200);
+        }),
+      )..configure('http://127.0.0.1:47821', 'device');
+      addTearDown(api.close);
+      final model = ApkBuild.forFile(
+        api,
+        api.uri('/api/threads/test/file', {
+          'path': 'build/Сборка 1.apk',
+          'download': 'true',
+        }),
+      );
+      model.installedCode = 7;
+      model.code = 6;
+      expect(await model.download('Имя ссылки'), 'Сборка 1 (1).apk');
+      expect(calls, ['allowDownloads', 'saveToDownloads']);
+      expect(model.installedCode, 7);
+      expect(model.busy, isFalse);
+      expect(await staged!.exists(), isFalse);
+    },
+  );
 }

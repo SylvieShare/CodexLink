@@ -53,6 +53,7 @@ class ApkBuild extends ChangeNotifier {
   String? installedVersion, installState;
   Uint8List? icon;
   bool loading = false, busy = false, previouslyInstalled = false;
+  bool _downloadOnly = false;
   double? progress;
   int _statusRequest = 0;
   DateTime? _checked;
@@ -162,21 +163,40 @@ class ApkBuild extends ChangeNotifier {
   }
 
   Future<void> install() async {
-    if (busy || loading || !_valid || installState == 'installing') return;
+    await _transfer();
+  }
+
+  Future<String?> download(String name) {
+    final path = uri.queryParameters['path'] ?? name;
+    return _transfer(saveName: path.replaceAll('\\', '/').split('/').last);
+  }
+
+  Future<String?> _transfer({String? saveName}) async {
+    if (busy || !_valid) return null;
+    if (saveName == null && (loading || installState == 'installing')) {
+      return null;
+    }
     busy = true;
-    error = null;
+    _downloadOnly = saveName != null;
+    if (!_downloadOnly) error = null;
     progress = null;
     final abort = Completer<void>();
     _abort = abort;
     notifyListeners();
     File? file;
     try {
-      if (await _platform.invokeMethod<bool>('allowSource') != true) {
+      if (saveName != null) {
+        if (await _platform.invokeMethod<bool>('allowDownloads') != true) {
+          throw const ApiError(
+            'Чтобы сохранить APK, разрешите запись в «Загрузки».',
+          );
+        }
+      } else if (await _platform.invokeMethod<bool>('allowSource') != true) {
         throw const ApiError(
           'Разрешите CodexLink установку приложений в настройках Android.',
         );
       }
-      if (!_valid || abort.isCompleted) return;
+      if (!_valid || abort.isCompleted) return null;
       final dir = Directory(
         '${(await getTemporaryDirectory()).path}/codexlink-apk',
       );
@@ -224,7 +244,7 @@ class ApkBuild extends ChangeNotifier {
       } finally {
         await sink.close();
       }
-      if (!_valid || abort.isCompleted) return;
+      if (!_valid || abort.isCompleted) return null;
       if (received == 0 ||
           response.contentLength != null &&
               received != response.contentLength) {
@@ -233,6 +253,16 @@ class ApkBuild extends ChangeNotifier {
       _abort = null;
       progress = 1;
       notifyListeners();
+      if (saveName != null) {
+        final saved = await _platform.invokeMethod<String>('saveToDownloads', {
+          'path': file.path,
+          'name': saveName,
+        });
+        if (saved == null) {
+          throw const ApiError('Не удалось сохранить APK в «Загрузки».');
+        }
+        return saved;
+      }
       final result = await _platform.invokeMapMethod<String, dynamic>(
         'install',
         {'path': file.path, 'package': package, 'code': code},
@@ -245,6 +275,13 @@ class ApkBuild extends ChangeNotifier {
         changes.value++;
       }
     } catch (e) {
+      if (saveName != null) {
+        if (abort.isCompleted) return null;
+        if (e is PlatformException) {
+          throw ApiError(e.message ?? 'Не удалось сохранить APK в «Загрузки».');
+        }
+        rethrow;
+      }
       if (!abort.isCompleted) {
         error = e is PlatformException
             ? e.message ?? 'Ошибка установки.'
@@ -263,17 +300,22 @@ class ApkBuild extends ChangeNotifier {
         // Stale downloads are pruned the next time a package is requested.
       } finally {
         busy = false;
+        _downloadOnly = false;
         progress = null;
         notifyListeners();
       }
     }
+    return null;
   }
 
   bool get cancellable => busy && _abort != null;
   bool get newerInstalled =>
       installedCode != null && code != null && installedCode! > code!;
   String get statusLabel {
-    if (busy) return progress == 1 ? 'Передаём в Android…' : 'Загружаем APK…';
+    if (busy) {
+      if (progress != 1) return 'Загружаем APK…';
+      return _downloadOnly ? 'Сохраняем в «Загрузки»…' : 'Передаём в Android…';
+    }
     if (loading) return 'Читаем сведения…';
     if (error != null) return error!;
     if (installState == 'installing') return 'Идёт установка';
