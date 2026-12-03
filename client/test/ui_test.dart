@@ -200,7 +200,48 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
-  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+  testWidgets('phone shows the selected model and effort and sends from the compact arrow', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 800);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final sent = <JsonMap>[];
+    final c = app.AppController(api: ApiClient(client: MockClient((r) async {
+      if (r.method == 'POST') sent.add(asMap(jsonDecode(r.body)));
+      return http.Response('{}', 200, headers: {'content-type': 'application/json'});
+    })))..authenticated = true..connection = app.ConnectionState.connected;
+    addTearDown(c.dispose);
+    c.conversation.threadId = 'demo';
+    c.models = [
+      {'id': 'first', 'displayName': 'Первая', 'isDefault': true, 'defaultReasoningEffort': 'low'},
+      {'id': 'second', 'displayName': 'Вторая', 'defaultReasoningEffort': 'medium',
+       'supportedReasoningEfforts': [{'reasoningEffort': 'high'}]},
+    ];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Composer(appController: c))));
+    final picker = find.byTooltip('Модель и глубина рассуждений');
+    expect(find.text('Первая'), findsOneWidget);
+    expect(find.text('Низкая'), findsOneWidget);
+    await t.tap(picker);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Вторая'));
+    await t.pumpAndSettle();
+    expect(find.text('Средняя'), findsOneWidget);
+    await t.tap(picker);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Глубина рассуждений · Высокая'));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('Высокая')).dy, greaterThan(t.getTopLeft(find.text('Вторая')).dy));
+    await t.enterText(find.byType(TextField), 'Проверка');
+    await t.pump();
+    await t.tap(find.byTooltip('Отправить'));
+    await t.pumpAndSettle();
+    expect(sent.single['model'], 'second');
+    expect(sent.single['effort'], 'high');
+    expect(sent.single['text'], 'Проверка');
+    expect(t.takeException(), isNull);
+  });
+
+  for (final size in [const Size(320, 750), const Size(390, 844), const Size(1280, 800)]) {
     testWidgets(
       'conversation fits ${size.width.toInt()}px with larger text and keyboard',
       (t) async {
@@ -210,6 +251,8 @@ void main() {
         addTearDown(t.view.resetDevicePixelRatio);
         final c = controller();
         addTearDown(c.dispose);
+        c.conversation.model = 'gpt-6-astra';
+        c.conversation.effort = 'xhigh';
         c.conversation.threadId = 'thread';
         c.conversation.activeTurnId = 'running';
         c.conversation.goal = {
@@ -246,14 +289,20 @@ void main() {
         expect(t.getSize(contextRing).height, greaterThanOrEqualTo(48));
         expect(t.getSize(find.byType(ProjectIcon)), Size.zero);
         expect(find.textContaining('Токены:'), findsNothing);
-        expect(find.byKey(ValueKey(size.width > 700 ? 'single-row-tools' : 'two-row-tools')), findsOneWidget);
-        final settingsY = t.getCenter(find.byKey(const ValueKey('fast-mode-toggle'))).dy;
-        final actionsY = t.getCenter(find.byTooltip('Прикрепить файл')).dy;
-        if (size.width > 700) {
-          expect((actionsY - settingsY).abs(), lessThan(2));
-        } else {
-          expect(actionsY, greaterThan(settingsY));
+        final toolbar = find.byKey(const ValueKey('single-row-tools'));
+        final fast = find.byKey(const ValueKey('fast-mode-toggle'));
+        final picker = find.descendant(of: toolbar, matching: find.byType(PopupMenuButton<String>));
+        final send = find.byKey(const ValueKey('composer-send'));
+        final lineY = t.getCenter(fast).dy;
+        for (final item in [picker, find.byTooltip('Прикрепить файл'), find.byTooltip('Выбрать команду'), find.byTooltip('Режим цели'), send]) {
+          expect(t.getCenter(item).dy, closeTo(lineY, 1));
+          expect(t.getRect(item).left, greaterThanOrEqualTo(0));
+          expect(t.getRect(item).right, lessThanOrEqualTo(size.width));
         }
+        final model = find.descendant(of: picker, matching: find.text('gpt-6-astra'));
+        final effort = find.descendant(of: picker, matching: find.text('Очень высокая'));
+        expect(t.getBottomLeft(model).dy, lessThanOrEqualTo(t.getTopLeft(effort).dy));
+        expect(t.getTopLeft(model).dx, closeTo(t.getTopLeft(effort).dx, 1));
         expect(find.byType(TextField), findsOneWidget);
         await t.enterText(find.byType(TextField), 'Проверь код');
         await t.pump();

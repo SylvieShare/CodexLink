@@ -1303,46 +1303,59 @@ class _ComposerState extends State<Composer> {
 
   Widget _toolbar(ColorScheme colors) => LayoutBuilder(
     builder: (context, box) {
-      final settings = Row(
-        children: [
-          IconButton(
-            key: const ValueKey('fast-mode-toggle'),
-            tooltip: !controller.serviceTierKnown
-                ? 'Скорость неизвестна. Обновите чат'
-                : controller.fastMode
-                ? 'Быстрый режим включён · Вернуть обычную скорость'
-                : 'Скорость: ${controller.serviceTier == 'flex' ? 'гибкая' : 'обычная'} · Включить быстрый режим',
-            isSelected: controller.fastMode,
-            onPressed: widget.appController.usable && controller.canChangeSpeed
-                ? () async {
-                    try {
-                      await controller.setFastMode(!controller.fastMode);
-                    } catch (error) {
-                      widget.appController.reportError(error);
-                    }
-                  }
-                : null,
-            style: IconButton.styleFrom(
-              foregroundColor: colors.onSurfaceVariant,
-              backgroundColor: controller.fastMode
-                  ? colors.primaryContainer
-                  : Colors.transparent,
-            ),
-            icon: controller.speedBusy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.bolt_outlined, size: 22),
-            selectedIcon: Icon(
-              Icons.bolt_rounded,
-              size: 22,
-              color: colors.primary,
-            ),
-          ),
-          Expanded(child: _modelPicker(context)),
-        ],
+      final actionWidth = box.maxWidth < 320 ? 40.0 : 48.0;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final showSendLabel =
+          box.maxWidth >= 440 * scale.clamp(1, double.infinity);
+      final sendLabel = _commandQuery.isNotEmpty
+          ? 'Открыть'
+          : controller.goalMode || controller.activeTurnId == null
+          ? 'Отправить'
+          : 'Дополнить';
+      final onSend =
+          widget.appController.usable &&
+              (controller.canSend || _commandQuery.isNotEmpty)
+          ? _send
+          : null;
+      final sendIcon = controller.sending
+          ? const SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.arrow_upward_rounded, size: 19);
+      Widget action(Widget child) =>
+          SizedBox(width: actionWidth, height: 48, child: child);
+      final fast = IconButton(
+        key: const ValueKey('fast-mode-toggle'),
+        tooltip: !controller.serviceTierKnown
+            ? 'Скорость неизвестна. Обновите чат'
+            : controller.fastMode
+            ? 'Быстрый режим включён · Вернуть обычную скорость'
+            : 'Скорость: ${controller.serviceTier == 'flex' ? 'гибкая' : 'обычная'} · Включить быстрый режим',
+        isSelected: controller.fastMode,
+        onPressed: widget.appController.usable && controller.canChangeSpeed
+            ? () async {
+                try {
+                  await controller.setFastMode(!controller.fastMode);
+                } catch (error) {
+                  widget.appController.reportError(error);
+                }
+              }
+            : null,
+        style: IconButton.styleFrom(
+          foregroundColor: colors.onSurfaceVariant,
+          backgroundColor: controller.fastMode
+              ? colors.primaryContainer
+              : Colors.transparent,
+        ),
+        icon: controller.speedBusy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.bolt_outlined, size: 22),
+        selectedIcon: Icon(Icons.bolt_rounded, size: 22, color: colors.primary),
       );
       final attachment = IconButton(
         tooltip: 'Прикрепить файл',
@@ -1357,99 +1370,85 @@ class _ComposerState extends State<Composer> {
               },
         icon: const Icon(Icons.add_circle_outline_rounded, size: 23),
       );
-      final buttons = <Widget>[
-        IconButton(
-          tooltip: 'Выбрать команду',
-          onPressed: controller.canControl
-              ? () => setState(() => _commands = !_commands)
-              : null,
-          icon: const Icon(Icons.terminal_rounded, size: 20),
-        ),
-        IconButton(
-          tooltip: controller.goalMode ? 'Отменить режим цели' : 'Режим цели',
-          isSelected: controller.goalMode,
-          onPressed:
-              controller.canControl &&
-                  !controller.sending &&
-                  !controller.uncertain
-              ? () {
-                  controller.setGoalMode(!controller.goalMode);
-                  _focus.requestFocus();
-                }
-              : null,
-          style: IconButton.styleFrom(
-            backgroundColor: controller.goalMode
-                ? colors.primaryContainer
-                : Colors.transparent,
-            foregroundColor: controller.goalMode
-                ? colors.onPrimaryContainer
-                : colors.onSurfaceVariant,
-          ),
-          icon: const Icon(Icons.flag_outlined, size: 21),
-          selectedIcon: const Icon(Icons.flag_rounded, size: 21),
-        ),
-        FilledButton.icon(
-          onPressed:
-              widget.appController.usable &&
-                  (controller.canSend || _commandQuery.isNotEmpty)
-              ? _send
-              : null,
-          icon: controller.sending
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.arrow_upward_rounded, size: 18),
-          label: Text(
-            _commandQuery.isNotEmpty
-                ? 'Открыть'
-                : controller.goalMode || controller.activeTurnId == null
-                ? 'Отправить'
-                : 'Дополнить',
-            style: const TextStyle(fontSize: 13),
-          ),
-        ),
-      ];
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final minWidth =
-          520 *
-          scale.clamp(1, double.infinity);
-      if (box.maxWidth >= minWidth) {
-        return Row(
-          key: const ValueKey('single-row-tools'),
-          children: [
-            Expanded(child: settings),
-            const SizedBox(width: 8),
-            attachment,
-            ...buttons,
-          ],
-        );
-      }
-      return Column(
-        key: const ValueKey('two-row-tools'),
+      final row = Row(
+        key: const ValueKey('single-row-tools'),
         children: [
-          settings,
-          Row(
-            children: [
-              attachment,
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: buttons,
-                ),
-              ),
-            ],
+          action(fast),
+          Expanded(child: _modelPicker(context)),
+          action(attachment),
+          action(
+            IconButton(
+              tooltip: 'Выбрать команду',
+              onPressed: controller.canControl
+                  ? () => setState(() => _commands = !_commands)
+                  : null,
+              icon: const Icon(Icons.terminal_rounded, size: 20),
+            ),
           ),
+          action(
+            IconButton(
+              tooltip: controller.goalMode
+                  ? 'Отменить режим цели'
+                  : 'Режим цели',
+              isSelected: controller.goalMode,
+              onPressed:
+                  controller.canControl &&
+                      !controller.sending &&
+                      !controller.uncertain
+                  ? () {
+                      controller.setGoalMode(!controller.goalMode);
+                      _focus.requestFocus();
+                    }
+                  : null,
+              style: IconButton.styleFrom(
+                backgroundColor: controller.goalMode
+                    ? colors.primaryContainer
+                    : Colors.transparent,
+                foregroundColor: controller.goalMode
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
+              ),
+              icon: const Icon(Icons.flag_outlined, size: 21),
+              selectedIcon: const Icon(Icons.flag_rounded, size: 21),
+            ),
+          ),
+          if (showSendLabel)
+            FilledButton.icon(
+              key: const ValueKey('composer-send'),
+              onPressed: onSend,
+              icon: sendIcon,
+              label: Text(sendLabel, style: const TextStyle(fontSize: 13)),
+            )
+          else
+            action(
+              IconButton.filled(
+                key: const ValueKey('composer-send'),
+                tooltip: sendLabel,
+                onPressed: onSend,
+                icon: sendIcon,
+              ),
+            ),
         ],
       );
+      // Keep all actions in the same row even in a very narrow split-screen pane.
+      final minWidth = 5 * actionWidth + 64;
+      if (box.maxWidth < minWidth) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minWidth, child: row),
+        );
+      }
+      return row;
     },
   );
 
   Widget _modelPicker(BuildContext context) {
     final selected = widget.appController.models
-        .where((m) => (m['model'] ?? m['id']) == controller.model)
+        .where(
+          (m) => controller.model == null
+              ? m['isDefault'] == true
+              : (m['model'] ?? m['id']) == controller.model,
+        )
         .firstOrNull;
     final efforts = asMaps(selected?['supportedReasoningEfforts']);
     return PopupMenuButton<String>(
@@ -1482,18 +1481,53 @@ class _ComposerState extends State<Composer> {
         for (final effort in efforts)
           PopupMenuItem(
             value: 'effort:${effort['reasoningEffort']}',
-            child: Text('Глубина рассуждений · ${reasoningLabel(effort['reasoningEffort'] as String?)}'),
+            child: Text(
+              'Глубина рассуждений · ${reasoningLabel(effort['reasoningEffort'] as String?)}',
+            ),
           ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        child: Text(
-          '${controller.model ?? 'Модель по умолчанию'}${controller.effort == null ? '' : ' · ${reasoningLabel(controller.effort)}'} ▾',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      selected?['displayName'] as String? ??
+                          selected?['model'] as String? ??
+                          controller.model ??
+                          'Модель по умолчанию',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down_rounded, size: 14),
+                ],
+              ),
+              Text(
+                reasoningLabel(
+                  controller.effort ??
+                      selected?['defaultReasoningEffort'] as String?,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),

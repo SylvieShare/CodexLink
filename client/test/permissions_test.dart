@@ -179,7 +179,7 @@ void main() {
           findsNothing,
         );
         expect(find.byTooltip('Прикрепить файл').hitTestable(), findsOneWidget);
-        expect(find.text('Отправить').hitTestable(), findsOneWidget);
+        expect(find.byKey(const ValueKey('composer-send')).hitTestable(), findsOneWidget);
         expect(t.takeException(), isNull);
       }
       await t.pumpWidget(const SizedBox.shrink());
