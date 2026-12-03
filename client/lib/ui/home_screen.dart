@@ -494,10 +494,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ));
                         }
                         final title = threadTitle(thread);
-                        final status = asMap(thread['status']);
-                        final active = status['type'] == 'active';
-                        final flags = status['activeFlags'];
                         final id = thread['id'] as String;
+                        final status = controller.statusForThread(id, row: thread, archived: controller.archivedThreads);
                         final anim = _transitions[group.key];
                         return SizeTransition(
                           key: ValueKey('thread-row-$id'),
@@ -510,16 +508,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           child: ThreadListTile(
                             id: id,
                             title: title,
-                            running: active,
-                            unread: controller.completionBadges.has(id),
-                            externalWriter: thread['externalWriter'] == true,
+                            status: status,
                             closing: thread['closePending'] == true,
-                            hasQuestion: !controller.archivedThreads && (thread['hasPendingQuestion'] == true ||
-                                (active && flags is List && flags.contains('waitingOnUserInput')) ||
-                                (controller.conversation.threadId == id && !controller.conversation.loading &&
-                                    controller.conversation.pendingQuestions.isNotEmpty)),
                             archived: controller.archivedThreads,
-                            busy: controller.threadActionBusy(id),
                             onOpen: () => _select(id),
                             onRename: controller.usable && controller.status['threadRename'] == true
                                 ? (name) => controller.renameThread(id, name) : null,

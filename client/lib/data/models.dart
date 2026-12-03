@@ -45,6 +45,15 @@ class ConversationItem extends ChangeNotifier {
   }
 }
 
+/// The same chat activity is presented in the list and next to the open chat title.
+class ChatStatus {
+  const ChatStatus({this.running = false, this.busy = false, this.hasQuestion = false,
+    this.unread = false, this.externalWriter = false});
+  final bool running, busy, hasQuestion, unread, externalWriter;
+  bool get hasActivity => running || busy || hasQuestion || unread;
+  bool get visible => hasActivity || externalWriter;
+}
+
 class TokenUsage {
   const TokenUsage(
     this.total,

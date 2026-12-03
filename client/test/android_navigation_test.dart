@@ -351,7 +351,8 @@ void main() {
     expect(find.byType(Composer), findsOneWidget);
     expect(c.conversation.draft, draft);
     expect(systemPops, isEmpty);
-    await t.tap(find.byTooltip('Вложения чата'));
+    expect(find.byTooltip('Вложения чата'), findsNothing);
+    await t.longPress(find.byTooltip('Прикрепить файл'));
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     await t.binding.handlePopRoute();

@@ -11,6 +11,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../platform/transport.dart' as transport;
 import 'api_client.dart';
+import 'models.dart';
 import 'chat_image_cache.dart';
 import 'completion_badges.dart';
 import '../platform/home_link.dart';
@@ -523,6 +524,23 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  ChatStatus statusForThread(String id, {JsonMap? row, required bool archived}) {
+    final current = conversation.threadId == id ? conversation : null;
+    final status = asMap(row?['status'] ?? current?.thread['status']);
+    final flags = status['activeFlags'];
+    final active = status['type'] == 'active';
+    final pending = row?['hasPendingQuestion'] ?? _threadChanges[id]?['hasPendingQuestion']?.$2;
+    return ChatStatus(
+      running: !archived && (current?.activeTurnId != null || (active && (row != null || current?.externalWriter == true))),
+      busy: threadActionBusy(id),
+      hasQuestion: !archived && (pending == true ||
+          (active && flags is List && flags.contains('waitingOnUserInput')) ||
+          (current != null && !current.loading && current.pendingQuestions.isNotEmpty)),
+      unread: completionBadges.has(id),
+      externalWriter: !archived && (row?['externalWriter'] == true || current?.externalWriter == true),
+    );
   }
 
   void _patchThread(String id, JsonMap fields) {

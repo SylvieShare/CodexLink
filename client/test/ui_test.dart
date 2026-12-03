@@ -7,6 +7,7 @@ import 'package:codex_link/data/chat_display_preferences.dart';
 import 'package:codex_link/data/models.dart';
 import 'package:codex_link/data/app_controller.dart' as app;
 import 'package:codex_link/ui/conversation_screen.dart';
+import 'package:codex_link/ui/chat_status_indicator.dart';
 import 'package:codex_link/ui/composer_commands.dart';
 import 'package:codex_link/ui/home_screen.dart';
 import 'package:codex_link/ui/file_preview.dart';
@@ -81,6 +82,49 @@ void main() {
     expect(find.text('Проверенный вывод'), findsNothing);
     expect(t.takeException(), isNull);
   });
+  testWidgets('the header follows chat activity beside the title, including chats outside the current list page', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 800);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final app = controller();
+    addTearDown(app.dispose);
+    final chat = app.conversation
+      ..threadId = 'current'
+      ..thread = {'name': 'Палитра'};
+    final row = <String, dynamic>{'id': 'current', 'status': {'type': 'idle'}};
+    app.threads = [row];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: ConversationScreen(appController: app, onCreate: () async {}))));
+    final title = find.byKey(const ValueKey('chat-title'));
+    final badge = find.byType(ChatStatusIndicator);
+    expect(find.byTooltip('Вложения чата'), findsNothing);
+    expect(badge, findsNothing);
+
+    row['status'] = {'type': 'active'};
+    app.notifyListeners();
+    await t.pump();
+    expect(find.byKey(const ValueKey('thread-progress-current')), findsOneWidget);
+    expect(t.getTopLeft(badge).dx - t.getTopRight(title).dx, closeTo(4, .1));
+
+    row['hasPendingQuestion'] = true;
+    row['externalWriter'] = true;
+    app.notifyListeners();
+    await t.pump();
+    expect(find.byTooltip('Ожидает вашего ответа'), findsOneWidget);
+    expect(find.byTooltip('Чатом управляет другой клиент'), findsOneWidget);
+    expect(find.byKey(const ValueKey('thread-progress-current')), findsNothing);
+
+    app.threads = [];
+    chat.handleEvent('turn/started', {'threadId':'current', 'turn':{'id':'live'}});
+    await t.pump();
+    expect(find.byKey(const ValueKey('thread-progress-current')), findsOneWidget);
+    chat.handleEvent('turn/completed', {'threadId':'current', 'turn':{'id':'live', 'status':'completed'}});
+    await t.pump();
+    expect(badge, findsNothing);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a visible locked chat retries every two seconds and stops after release', (t) async {
     var probes = 0;
     var history = 0;

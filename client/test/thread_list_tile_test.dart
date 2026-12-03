@@ -1,4 +1,5 @@
 import 'package:codex_link/ui/thread_list_tile.dart';
+import 'package:codex_link/data/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,7 +15,7 @@ void main() {
                 ThreadListTile(
                   id: 'active',
                   title: 'Редактирование',
-                  running: true,
+                  status: const ChatStatus(running: true),
 
 
                   onOpen: () {},
@@ -24,7 +25,7 @@ void main() {
                 ThreadListTile(
                   id: 'idle',
                   title: 'История',
-                  running: false,
+                  status: const ChatStatus(),
 
 
                   onOpen: () {},
@@ -58,8 +59,7 @@ void main() {
 
   testWidgets('a pending question takes priority over running and unread indicators', (t) async {
     Future<void> draw(bool pending) => t.pumpWidget(MaterialApp(home:Scaffold(
-      body:ThreadListTile(id:'q',title:'Палитра',running:true,unread:true,externalWriter:true,
-        hasQuestion:pending,onOpen:(){},onArchive:null,onClose:null))));
+      body:ThreadListTile(id:'q',title:'Палитра',status:ChatStatus(running:true,unread:true,externalWriter:true,hasQuestion:pending),onOpen:(){},onArchive:null,onClose:null))));
     await draw(true);
     expect(find.byTooltip('Ожидает вашего ответа'), findsOneWidget);
     expect(find.byKey(const ValueKey('thread-progress-q')), findsNothing);
@@ -90,9 +90,7 @@ void main() {
                 return ThreadListTile(
                   id: 'one',
                   title: 'Название чата',
-                  running: running,
-
-                  busy: busy,
+                  status: ChatStatus(running: running, busy: busy),
                   archived: archived,
 
                   onOpen: () => calls.add('open'),
@@ -176,7 +174,7 @@ void main() {
                   ThreadListTile(
                     id: '$i',
                     title: 'Чат $i',
-                    running: false,
+                    status: const ChatStatus(),
 
 
                     onOpen: () => actions++,

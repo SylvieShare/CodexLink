@@ -18,6 +18,7 @@ import 'composer_status_bar.dart';
 import 'file_preview.dart';
 import 'apk_card.dart';
 import 'gateway_connection_button.dart';
+import 'chat_status_indicator.dart';
 import 'project_group_header.dart';
 import 'assistant_markdown.dart';
 import 'history_anchor.dart';
@@ -284,46 +285,10 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
           ],
         );
       }
-      final appController = widget.appController;
-      final groups = appController.projectGroups;
-      final listed = appController.threads.where((thread) => thread['id'] == controller.threadId).firstOrNull;
-      final group = groups.forThread({...?listed, ...controller.thread});
       return LayoutBuilder(
         builder: (context, constraints) => Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  if (widget.onBack != null)
-                    BackButton(onPressed: widget.onBack),
-                  Tooltip(
-                    message: group.name,
-                    child: ProjectIcon(project: groups.projectFor(group), api: appController.api, inChatHeader: true),
-                  ),
-                  Expanded(
-                    child: Row(children: [
-                      Flexible(child: Text(controller.title.replaceAll('\n', ' '),
-                          maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
-                      if (controller.externalWriter) ...[
-                        const SizedBox(width: 4),
-                        Tooltip(message: 'Чатом управляет другой клиент',
-                            child: Icon(Icons.lock_outline_rounded, size: 15, color: colors.onSurfaceVariant)),
-                      ],
-                    ]),
-                  ),
-                  IconButton(
-                    tooltip: 'Вложения чата',
-                    onPressed: () => _showFiles(context),
-                    icon: const Icon(Icons.folder_open_outlined, size: 21),
-                  ),
-                  GatewayConnectionButton(controller: widget.appController),
-                  ContextUsage(controller: controller),
-                  WeeklyUsage(controller: widget.appController),
-                ],
-              ),
-            ),
+            _chatHeader(),
             const Divider(height: 1),
             if (!controller.canControl && (controller.archived || controller.detached))
               MaterialBanner(
@@ -557,6 +522,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                     ),
                                     Composer(
                                       appController: widget.appController,
+                                      onShowAttachments: () => _showFiles(context),
                                     ),
                                   ],
                                 ),
@@ -921,6 +887,68 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   Future<void> _editGoal(BuildContext context) =>
       showGoalEditor(context, controller, widget.appController.reportError);
 
+  Widget _chatHeader() {
+    final app = widget.appController;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final id = controller.threadId;
+        if (id == null) return const SizedBox.shrink();
+        final row = app.threads
+            .where((thread) => thread['id'] == id)
+            .firstOrNull;
+        final groups = app.projectGroups;
+        final group = groups.forThread({...?row, ...controller.thread});
+        final status = app.statusForThread(
+          id,
+          row: row,
+          archived: controller.archived,
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: [
+              if (widget.onBack != null) BackButton(onPressed: widget.onBack),
+              Tooltip(
+                message: group.name,
+                child: ProjectIcon(
+                  project: groups.projectFor(group),
+                  api: app.api,
+                  inChatHeader: true,
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        controller.title.replaceAll('\n', ' '),
+                        key: const ValueKey('chat-title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (status.visible) ...[
+                      const SizedBox(width: 4),
+                      ChatStatusIndicator(id: id, status: status),
+                    ],
+                  ],
+                ),
+              ),
+              GatewayConnectionButton(controller: app),
+              ContextUsage(controller: controller),
+              WeeklyUsage(controller: app),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _showFiles(BuildContext context) async {
     await _perform(controller.reload);
     if (!context.mounted) return;
@@ -1038,7 +1066,8 @@ class _ComposerSurface extends StatelessWidget {
 }
 
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.appController});
+  const Composer({super.key, required this.appController, this.onShowAttachments});
+  final VoidCallback? onShowAttachments;
   final app.AppController appController;
   @override
   State<Composer> createState() => _ComposerState();
@@ -1359,6 +1388,7 @@ class _ComposerState extends State<Composer> {
       );
       final attachment = IconButton(
         tooltip: 'Прикрепить файл',
+        onLongPress: widget.onShowAttachments,
         onPressed: controller.sending
             ? null
             : () async {
