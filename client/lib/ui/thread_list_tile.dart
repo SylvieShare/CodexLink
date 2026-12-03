@@ -136,7 +136,13 @@ class _ThreadListTileState extends State<ThreadListTile> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
-        value: widget.closing ? 'Закрывается' : null,
+        value: widget.closing
+            ? 'Закрывается'
+            : widget.status.hasQuestion
+            ? 'Ожидает вашего ответа'
+            : widget.status.running
+            ? 'В работе'
+            : null,
         child: ListTile(
           key: ValueKey('thread-open-${widget.id}'),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
