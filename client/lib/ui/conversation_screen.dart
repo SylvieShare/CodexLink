@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../data/api_client.dart';
 import '../data/app_controller.dart' as app;
+import '../data/chat_display_preferences.dart';
 import '../data/conversation_controller.dart';
 import '../data/models.dart';
 import '../data/questions.dart';
@@ -1824,21 +1825,7 @@ class MessageTile extends StatelessWidget {
         );
       }
       if (item.type == 'reasoning') return const SizedBox.shrink();
-      final title = switch (item.type) {
-        'commandExecution' => 'Выполнение команды',
-        'fileChange' => 'Изменения файлов',
-        'mcpToolCall' => 'Вызов инструмента',
-        'webSearch' => 'Поиск',
-        'contextCompaction' => 'Контекст сокращён',
-        'plan' => 'План работы',
-        'dynamicToolCall' => 'Вызов инструмента',
-        'collabAgentToolCall' => 'Работа с помощником',
-        'hookPrompt' => 'Запрос обработчика',
-        _ =>
-          item.type.endsWith('ToolCall') || item.type == 'toolCall'
-              ? 'Вызов инструмента'
-              : 'Событие чата',
-      };
+      final title = chatActivityDisplay(item.type).title;
       final detail =
           item.data['command'] ??
           item.data['text'] ??

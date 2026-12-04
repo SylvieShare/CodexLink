@@ -194,6 +194,50 @@ void main() {
     expect(cache.requests.last.$3,isTrue);
   });
 
+  testWidgets('generic events can be restored or hidden without leaving rows between actions', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(680, 1050);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({'chat_display.tools': false});
+    final prefs = await SharedPreferences.getInstance();
+    final c = controller();
+    addTearDown(c.dispose);
+    final chat = c.conversation..threadId = 'display';
+    chat.display.load(prefs);
+    ConversationItem item(String id, String type) => ConversationItem(id, 'turn', {'type': type});
+    chat.items.addAll([
+      item('first', 'commandExecution'), item('empty', 'unknownHistoryEvent'),
+      item('second', 'commandExecution'), item('plan', 'plan'),
+    ]);
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:ConversationScreen(appController:c, onCreate:() async {}))));
+    expect(find.text('Действия · 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('empty')), findsNothing);
+    expect(find.text('План работы'), findsOneWidget);
+    chat.handleEvent('item/completed', {
+      'threadId':'display', 'turnId':'turn', 'item':{'id':'live','type':'newProtocolEvent','text':'Подробности события'},
+    });
+    await t.pump();
+    expect(find.text('Событие чата'), findsNothing);
+    await chat.display.setEnabled(ChatDisplayOption.events, true);
+    await t.pump();
+    expect(find.text('Событие чата'), findsNWidgets(2));
+    expect(find.text('Действия · 2'), findsNothing);
+    final restored = ChatDisplayPreferences()..load(prefs);
+    addTearDown(restored.dispose);
+    expect(restored.shows('newProtocolEvent'), isTrue);
+    expect(restored.shows('reasoning'), isFalse);
+    expect(restored.shows('dynamicToolCall'), isFalse);
+    await chat.display.setEnabled(ChatDisplayOption.events, false);
+    await t.pump();
+    expect(find.byKey(const ValueKey('live')), findsNothing);
+    expect(find.text('Действия · 2'), findsOneWidget);
+    expect(find.text('План работы'), findsOneWidget);
+    expect(chat.items.map((entry) => entry.id), containsAll(['empty','live']));
+    restored.load(prefs);
+    expect(restored.shows('unknownHistoryEvent'), isFalse);
+  });
+
   testWidgets('file changes and tool images stay outside the action group', (t) async {
     final api=ApiClient();final c=app.AppController(api:api,imageCache:RecordingImageCache(api));
     addTearDown(c.dispose);final chat=c.conversation..threadId='filters';
