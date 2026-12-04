@@ -199,6 +199,8 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
             var parameters = message["params"];
             if (method is "item/started" or "item/completed" && parameters?["item"] is JsonObject mediaItem && parameters.String("threadId") is { } mediaThread)
                 await media.ProjectAsync(mediaThread, mediaItem, cancellationToken);
+            if (method == "item/fileChange/patchUpdated") MediaStore.ProjectFileChanges(parameters?["changes"]);
+            if (method == "turn/diff/updated" && parameters is JsonObject turnDiff) MediaStore.ProjectImageDiff(turnDiff);
             if (parameters?["turn"]?["items"] is JsonArray turnItems && parameters.String("threadId") is { } turnThread)
                 foreach (var turnItem in turnItems.OfType<JsonObject>()) await media.ProjectAsync(turnThread, turnItem, cancellationToken);
             // Offsets let reconnecting clients merge buffered deltas with a history snapshot.

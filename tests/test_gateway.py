@@ -457,6 +457,44 @@ class GatewayTests(GatewayFixture):
 
 
 class IntegrationFeatureTests(GatewayFixture):
+    def test_media_history_uses_small_rpc_frames_and_keeps_patch_boundaries(self):
+        tid = self.create()
+        expected = "header\r\n+[Данные изображения в Base64]\r\n-code\n"
+        with self.ws() as ws:
+            self.send(tid, "image diff history")
+            seen = set()
+            while len(seen) < 3:
+                frame = json.loads(ws.recv(timeout=5))
+                p = frame.get("params", {})
+                if p.get("threadId") != tid:
+                    continue
+                method = frame["method"]
+                if method == "turn/diff/updated":
+                    diff = p["diff"]
+                elif method == "item/fileChange/patchUpdated":
+                    diff = p["changes"][0]["diff"]
+                elif method == "item/completed" and p["item"]["type"] == "fileChange":
+                    diff = p["item"]["changes"][0]["diff"]
+                else:
+                    continue
+                self.assertEqual(diff, expected)
+                seen.add(method)
+        ids = []
+        cursor = ""
+        while True:
+            code, page, _ = self.request("GET", f"/api/threads/{tid}/items?cursor={cursor}")
+            self.assertEqual(code, 200)
+            for entry in page["data"]:
+                item = entry["item"]
+                if item["type"] == "fileChange":
+                    self.assertEqual(item["changes"][0]["diff"], expected)
+                    ids.append(item["id"])
+            cursor = page["nextCursor"]
+            if not cursor:
+                break
+        self.assertEqual(ids, [f"diff-{n}" for n in reversed(range(52))])
+        self.assertTrue(all(call["params"]["limit"] == 1 for call in self.calls("thread/items/list")))
+
     def test_all_threads_pagination_filter_and_existing_external_workspace(self):
         for _ in range(3): self.create()
         code, page, _ = self.request('GET', '/api/threads')

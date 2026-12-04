@@ -26,12 +26,44 @@ public sealed class MediaStore
         return file;
     }
 
+    public static void ProjectFileChanges(JsonNode? changes)
+    {
+        if (changes is JsonArray files)
+            foreach (var change in files.OfType<JsonObject>()) ProjectImageDiff(change);
+    }
+
+    // Some tools create .b64 files. Preserve patch boundaries and ordinary lines,
+    // but do not send megabytes of encoded pixels to the phone's text renderer.
+    public static void ProjectImageDiff(JsonObject value)
+    {
+        if (value.String("diff") is not { Length: >= 32768 } diff) return;
+        System.Text.StringBuilder? projected = null;
+        var copied = 0;
+        for (var start = 0; start < diff.Length;)
+        {
+            var newline = diff.IndexOf('\n', start);
+            var end = newline < 0 ? diff.Length : newline;
+            var payload = diff[start] is '+' or '-' or ' ' ? start + 1 : start;
+            var line = diff.AsSpan(payload, end - payload).TrimEnd('\r');
+            if (line.Length >= 32768 && (line.StartsWith("iVBORw0KGgo") || line.StartsWith("/9j/") ||
+                line.StartsWith("R0lGOD") || line.StartsWith("UklGR")) && System.Buffers.Text.Base64.IsValid(line))
+            {
+                projected ??= new();
+                projected.Append(diff, copied, payload - copied).Append("[Данные изображения в Base64]");
+                copied = payload + line.Length;
+            }
+            start = end + 1;
+        }
+        if (projected is not null) value["diff"] = projected.Append(diff, copied, diff.Length - copied).ToString();
+    }
+
     public async Task ProjectAsync(string threadId, JsonObject item, CancellationToken ct)
     {
         try
         {
             var type = item.String("type");
-            if (type == "imageGeneration")
+            if (type == "fileChange") ProjectFileChanges(item["changes"]);
+            else if (type == "imageGeneration")
             {
                 var encoded = item.String("result") ?? "";
                 item["result"] = "";

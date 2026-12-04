@@ -234,14 +234,10 @@ def call(method, p):
     if method == "thread/turns/list":
         return {"data": threads[tid]["turns"], "nextCursor": None}
     if method == "thread/items/list":
-        return {
-            "data": [
-                {"turnId": t["id"], "item": i}
-                for t in threads[tid]["turns"]
-                for i in reversed(t["items"])
-            ],
-            "nextCursor": None,
-        }
+        data = [{"turnId": t["id"], "item": i} for t in threads[tid]["turns"] for i in reversed(t["items"])]
+        offset = int(p.get("cursor") or 0)
+        end = offset + p["limit"]
+        return {"data": data[offset:end], "nextCursor": str(end) if end < len(data) else None}
     if method == "thread/goal/get":
         return {"goal": goals.get(tid)}
     if method == "thread/goal/clear":
@@ -399,6 +395,17 @@ def call(method, p):
                     event("item/completed", threadId=tid, turnId=t["id"], item=item)
                 finish(tid)
             later(rich)
+        elif text == "image diff history":
+            def image_diffs():
+                payload = 'iVBORw0KGgoA' + 'AAAA' * 10000
+                changes = [{"path":"image.b64", "kind":{"type":"add"}, "diff":"header\r\n+"+payload+"\r\n-code\n"}]
+                for n in range(52):
+                    t["items"].append({"type":"fileChange", "id":f"diff-{n}", "status":"completed", "changes":changes})
+                event("item/completed", threadId=tid, turnId=t["id"], item=t["items"][-1])
+                event("item/fileChange/patchUpdated", threadId=tid, turnId=t["id"], itemId="diff-51", changes=changes)
+                event("turn/diff/updated", threadId=tid, turnId=t["id"], diff=changes[0]["diff"])
+                finish(tid)
+            later(image_diffs)
         elif text == "notification-duplicate":
             def duplicate():
                 finish(tid)

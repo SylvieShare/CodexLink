@@ -383,10 +383,28 @@ public sealed partial class SessionService
     {
         await AuthorizeAsync(id, cancellationToken);
         if (!_sessions[id].Materialized) return Json.Object(("data", new JsonArray()), ("nextCursor", null));
-        var result = await _rpc.CallAsync("thread/items/list", Json.Object(("threadId", id), ("cursor", cursor), ("limit", 50), ("sortDirection", "desc")), cancellationToken);
-        if (result?["data"] is JsonArray entries)
-            foreach (var entry in entries) if (entry?["item"] is JsonObject item) await _media.ProjectAsync(id, item, cancellationToken);
-        return result;
+        // A single saved image can occupy tens of MiB before media projection.
+        // Fetch one item per RPC so adjacent images never share a transport frame.
+        var entries = new JsonArray();
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var seen = new HashSet<string>();
+        if (cursor is not null) seen.Add(cursor);
+        do
+        {
+            var page = await _rpc.CallAsync("thread/items/list", Json.Object(("threadId", id),
+                ("cursor", cursor), ("limit", 1), ("sortDirection", "desc")), cancellationToken);
+            if (page?["data"] is not JsonArray batch) throw new ApiException(502, "invalid_history", "Служба вернула некорректную страницу истории.");
+            foreach (var entry in batch.ToArray())
+            {
+                if (entry?["item"] is JsonObject item) await _media.ProjectAsync(id, item, cancellationToken);
+                batch.Remove(entry);
+                entries.Add(entry);
+            }
+            cursor = page.String("nextCursor");
+            if (cursor is not null && !seen.Add(cursor))
+                throw new ApiException(502, "invalid_history_cursor", "Служба вернула повторяющуюся позицию истории.");
+        } while (cursor is not null && entries.Count < 50 && elapsed.ElapsedMilliseconds < 350);
+        return Json.Object(("data", entries), ("nextCursor", cursor));
     }
 
     public Task<JsonNode?> SendAsync(string device, string id, string? expectedTurn, SendMessageRequest request, bool automatic = false, bool immediate = false)
