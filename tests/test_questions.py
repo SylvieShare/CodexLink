@@ -7,6 +7,28 @@ from websockets.sync.client import unix_connect
 
 
 class QuestionTests(GatewayFixture):
+    def test_skip_native_waiting_question_uses_empty_answers_and_is_idempotent(self):
+        tid, approval = self.ask()
+        path = f'/api/threads/{tid}/questions/dismiss'
+        body = {'questionId':'native:' + approval['id']}
+        other = self.create()
+        self.assertEqual(self.request('POST', f'/api/threads/{other}/questions/dismiss', body)[0], 409)
+        self.assertEqual(self.request('POST',path,body,auth=False,headers={'Origin':self.base})[0], 401)
+        self.assertEqual(self.request('POST',path,body)[0], 204)
+        self.assertEqual(self.request('POST',path,body)[0], 204)
+        self.assertEqual(self.request('GET',f'/api/threads/{tid}')[1]['approvals'], [])
+        calls = [json.loads(v) for v in (self.data/'rpc-calls.jsonl').read_text().splitlines()]
+        responses = [c['result'] for c in calls if c.get('id') == approval['rpcId'] and 'result' in c]
+        self.assertEqual(responses,[{'answers': {q['id']:{'answers':[]} for q in approval['params']['questions']}}])
+        self.assertEqual(self.calls('turn/interrupt'), [])
+
+    def test_skip_does_not_consume_command_approval(self):
+        tid = self.create()
+        self.send(tid,'approve')
+        a = self.until(lambda:self.request('GET','/api/approvals')[1])[0]
+        self.assertEqual(self.request('POST', f'/api/threads/{tid}/questions/dismiss', {'questionId':'native:'+a['id']})[0],409)
+        self.assertEqual(self.request('GET','/api/approvals')[1][0]['id'],a['id'])
+
     def test_structured_async_replies_preserve_ids_and_echo_into_history(self):
         for active in [False, True]:
             with self.subTest(active=active):

@@ -10,6 +10,41 @@ public sealed partial class TaskNotifications
     private const int PendingCapacity = 4096;
     private readonly Dictionary<(string ThreadId, string QuestionId), PendingChatQuestion> _pending = new();
 
+    public void AddQuestionState(string thread, JsonObject snapshot)
+    {
+        lock (_gate)
+        {
+            snapshot["dismissedQuestionIds"] = new JsonArray(dismissals.ForThread(thread).Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+            var previews = _history.Where(n => n.ThreadId == thread && n.Status == "question")
+                .ToDictionary(n => n.QuestionId!, n => n.Preview);
+            snapshot["pendingQuestionReminders"] = new JsonArray(_pending.Values.Where(q => q.ThreadId == thread)
+                .Select(q => (JsonNode?)Json.Object(("id", q.QuestionId), ("preview", previews.GetValueOrDefault(q.QuestionId)))).ToArray());
+        }
+    }
+
+    public async Task DismissAsync(string thread, string id)
+    {
+        if (id is not { Length: > 0 and <= 1024 }) throw new ApiException(400, "invalid_question", "Укажите вопрос.");
+        var native = id.StartsWith("native:", StringComparison.Ordinal);
+        if (native)
+        {
+            if (!Guid.TryParseExact(id[7..], "N", out _)) throw new ApiException(400, "invalid_question", "Некорректный идентификатор запроса.");
+            await rpc.SkipUserInputAsync(thread, id[7..]);
+        }
+        else
+        {
+            id = QuestionDismissals.CanonicalAsyncId(id);
+            await dismissals.AddAsync(thread, id);
+        }
+        lock (_gate)
+        {
+            ResolveQuestions(n => n.ThreadId == thread && n.QuestionId == id);
+            // Also covers historical cards the gateway never saw live or no longer retains.
+            events.Publish("thread/question/dismissed", Json.Object(("threadId", thread), ("questionId", id),
+                ("hasPendingQuestion", _pending.Values.Any(q => q.ThreadId == thread))));
+        }
+    }
+
     public void MarkQuestionRows(JsonNode? list)
     {
         if (list?["data"] is not JsonArray rows) return;
@@ -55,7 +90,7 @@ public sealed partial class TaskNotifications
     private void Question(string? thread, string? turn, string question, string preview)
     {
         if (string.IsNullOrEmpty(thread) || string.IsNullOrEmpty(turn) || thread.Length > 256 || turn.Length > 256 || question.Length > 1024) return;
-        if (_pending.ContainsKey((thread, question)) || _history.Any(n => n.ThreadId == thread && n.QuestionId == question)) return;
+        if (dismissals.Contains(thread, question) || _pending.ContainsKey((thread, question)) || _history.Any(n => n.ThreadId == thread && n.QuestionId == question)) return;
         if (_pending.Count >= PendingCapacity)
         {
             var evicted = _pending.Values.First();
@@ -80,6 +115,7 @@ public sealed partial class TaskNotifications
             // Replace the earlier alert so reconnect replay cannot briefly
             // re-alert a question that has already been answered elsewhere.
             _pending.Remove((notice.ThreadId, notice.QuestionId));
+            events.Publish("thread/question/resolved", Json.Object(("threadId", notice.ThreadId), ("questionId", notice.QuestionId)));
             _history.RemoveAll(n => n.ThreadId == notice.ThreadId && n.QuestionId == notice.QuestionId);
             AddNotice(new(++_sequence, QuestionNoticeId(notice.ThreadId, notice.QuestionId, "resolved"),
                 notice.ThreadId, notice.TurnId, "resolved", DateTimeOffset.UtcNow, notice.QuestionId));

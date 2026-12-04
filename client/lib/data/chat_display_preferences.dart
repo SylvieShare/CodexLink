@@ -62,6 +62,7 @@ class ChatDisplayPreferences extends ChangeNotifier {
     switch (type) {
       case 'reasoning':
         return false;
+      case 'codexlinkQuestion':
       case 'userMessage':
       case 'agentMessage':
       case 'imageGeneration':

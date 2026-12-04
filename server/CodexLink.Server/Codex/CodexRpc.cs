@@ -257,17 +257,40 @@ public sealed class CodexRpc(Configuration configuration, EventHub events, Media
         events.Publish(method, parameters);
     }
 
-    public async Task AnswerAsync(string id, JsonNode result)
+    public Task AnswerAsync(string id, JsonNode result) => RespondAsync(id, result, null);
+    public Task SkipUserInputAsync(string thread, string id) => RespondAsync(id, null, thread);
+
+    private async Task RespondAsync(string id, JsonNode? result, string? skipInThread)
     {
         // Validate before consuming the request. The write lock also prevents two
         // devices from answering the same native request concurrently.
         await _write.WaitAsync();
         try
         {
-            if (!_approvals.TryGetValue(id, out var approval)) throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
-            if (approval.String("method") == "item/tool/requestUserInput") ValidateAnswers(approval["params"], result);
+            if (!_approvals.TryGetValue(id, out var approval))
+            {
+                if (skipInThread is not null) return;
+                throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
+            }
+            if (skipInThread is not null)
+            {
+                if (approval.String("method") != "item/tool/requestUserInput" ||
+                    approval["params"].String("threadId") != skipInThread ||
+                    approval["params"]?["questions"] is not JsonArray { Count: > 0 } questions)
+                    throw new ApiException(409, "not_chat_question", "Этот запрос нельзя снять как вопрос данного чата.");
+                // Codex represents an explicitly skipped question with an empty answer list.
+                var skipped = new JsonObject();
+                foreach (var question in questions)
+                    skipped[question.String("id")!] = Json.Object(("answers", new JsonArray()));
+                result = Json.Object(("answers", skipped));
+            }
+            else if (approval.String("method") == "item/tool/requestUserInput") ValidateAnswers(approval["params"], result!);
             var transport = _transport ?? throw new ApiException(503, "codex_unavailable", "Нет связи с помощником.");
-            if (!_approvals.TryRemove(id, out _)) throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
+            if (!_approvals.TryRemove(id, out _))
+            {
+                if (skipInThread is not null) return;
+                throw new ApiException(409, "approval_expired", "Запрос уже обработан или устарел.");
+            }
             // A failed write may already have reached Codex; do not offer a blind retry.
             try { await transport.SendAsync(Json.Compact(Json.Object(("id", approval["rpcId"].Copy()), ("result", result))), CancellationToken.None); }
             finally { PublishApproval("approval/resolved", Json.Object(("id", id))); }

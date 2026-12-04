@@ -513,7 +513,6 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
                                                 controller.goal?['status'] !=
                                                     'complete')
                                               _goalCard(context),
-                                            QuestionBar(controller: controller),
                                             QueuedInputBar(
                                               controller: controller,
                                             ),
@@ -680,11 +679,13 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
       padding: EdgeInsets.only(bottom: composerInset),
       child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
-        child: TaskActivity(
-          controller: controller,
-          onStop: widget.appController.usable && controller.canControl
-              ? () => _perform(controller.stop) : null,
-        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final reminder in controller.unloadedQuestionReminders)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+              child: QuestionReminder(controller: controller, id: reminder.key, title: reminder.value)),
+          TaskActivity(controller: controller, onStop: widget.appController.usable && controller.canControl
+              ? () => _perform(controller.stop) : null),
+        ]),
       )),
     );
     Widget rowAt(int index) => Column(
@@ -765,12 +766,7 @@ class _ConversationScreenState extends State<ConversationScreen> with WidgetsBin
   Widget _message(ConversationItem item) => ListenableBuilder(
     key: ValueKey(item.id),
     listenable: item,
-    builder: (context, _) =>
-        item.type == 'agentMessage' &&
-            item.text.trim().isEmpty &&
-            asMaps(item.data['questions']).isNotEmpty
-        ? const SizedBox.shrink()
-        : Center(
+    builder: (context, _) => Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
               child: Padding(
@@ -1757,10 +1753,19 @@ class MessageTile extends StatelessWidget {
           ),
         );
       }
+      if (item.type == 'codexlinkQuestion') {
+        return NativeQuestionCard(controller: controller, approval: asMap(item.data['approval']));
+      }
       if (item.type == 'agentMessage') {
-        if (item.text.trim().isEmpty &&
-            asMaps(item.data['questions']).isNotEmpty) {
-          return const SizedBox.shrink();
+        final questions = CodexQuestion.parse(item.data['questions'], asynchronous: true);
+        if (questions.isNotEmpty) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (item.text.trim().isNotEmpty && !questions.any((q) => q.title.trim() == item.text.trim()))
+              AssistantMarkdown(text:item.text, streaming:item.streaming, controller:controller, onError:onError),
+            for (final q in questions)
+              InlineQuestionCard(key:ValueKey(asyncQuestionId(item.id,q.id)), controller:controller,
+                draft:controller.questionDraft(item.id,[q],individual:true), questions:[q]),
+          ]);
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2092,7 +2097,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
     final parameters = asMap(widget.approval['params']);
     final userInput = method == 'item/tool/requestUserInput';
     if (userInput) {
-      return QuestionBar(controller: widget.controller);
+      return NativeQuestionCard(controller: widget.controller, approval: widget.approval);
     }
     final permissions = method == 'item/permissions/requestApproval';
     final colors = Theme.of(context).colorScheme;

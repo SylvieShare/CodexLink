@@ -891,7 +891,7 @@ class AppController extends ChangeNotifier {
     }
     final id = parameters['threadId'] as String?;
     if (id != null) {
-      if (method == 'thread/questions/changed') {
+      if (method == 'thread/questions/changed' || method == 'thread/question/dismissed') {
         _patchThread(id, {'hasPendingQuestion': parameters['hasPendingQuestion'] == true});
         notifyListeners();
       } else if (method == 'thread/control/changed') {

@@ -256,7 +256,132 @@ void main() {
   );
 
   testWidgets(
-    'remote_async_answer_updates_open_dialog_without_losing_other_draft',
+    'one-tap async choice and manual dismissal are independent and survive history reload',
+    (t) async {
+      final writes = <http.Request>[];
+      final dismissed = <String>[];
+      final request = Completer<http.Response>();
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final question = prompt('a');
+      final api = ApiClient(
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            writes.add(r);
+            if (r.url.path.endsWith('/dismiss')) {
+              dismissed.add(asMap(jsonDecode(r.body))['questionId'] as String);
+              return http.Response('', 204);
+            }
+            return request.future;
+          }
+          if (r.url.path.endsWith('/items')) {
+            return json({
+              'data': [
+                if (request.isCompleted)
+                  {
+                    'item': {
+                      'id': 'reply',
+                      'type': 'userMessage',
+                      'content': [
+                        {
+                          'type': 'text',
+                          'text': asMap(jsonDecode(writes.first.body))['text'],
+                        },
+                      ],
+                    },
+                    'turnId': 'turn',
+                  },
+                {'item': question, 'turnId': 'turn'},
+              ],
+            });
+          }
+          if (r.url.path.endsWith('/goal')) return json({});
+          return json({
+            'thread': {'id': 't'},
+            'dismissedQuestionIds': dismissed,
+            'pendingQuestionReminders': [],
+          });
+        }),
+      );
+      final c = ConversationController(
+        api,
+        onError: (e) => fail('$e'),
+        onTurnFinished: () {},
+      )..threadId = 't';
+      addTearDown(c.dispose);
+      addTearDown(api.close);
+      event(c, question);
+      c.questionDismissalSupported = true;
+      c.draft = 'Черновик обычного сообщения';
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MessageTile(
+                item: c.items.single,
+                controller: c,
+                onError: (e) => fail('$e'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Б'));
+      await t.pump();
+      expect(writes, hasLength(1));
+      expect(
+        QuestionReply.parse(asMap(jsonDecode(writes.first.body))['text'])
+            .single
+            .id,
+        asyncQuestionId('a', '0'),
+      );
+      expect(
+        QuestionReply.parse(asMap(jsonDecode(writes.first.body))['text'])
+            .single
+            .answer,
+        'Б',
+      );
+      await t.tap(find.text('Б'));
+      await t.pump();
+      expect(writes, hasLength(1));
+      request.complete(json({}));
+      await t.pumpAndSettle();
+      expect(find.text('Ответ отправлен'), findsOneWidget);
+      expect(find.text('Б'), findsOneWidget);
+      expect(c.pendingQuestions.single.questions.single.id, '1');
+      await t.ensureVisible(find.text('Уже ответил в чате'));
+      await t.tap(find.text('Уже ответил в чате'));
+      await t.pumpAndSettle();
+      expect(c.pendingQuestions, isEmpty);
+      expect(find.text('Вопрос снят'), findsOneWidget);
+      expect(writes.last.url.path, '/api/threads/t/questions/dismiss');
+      expect(dismissed, [asyncQuestionId('a', '1')]);
+      expect(writes, hasLength(2));
+      expect(c.draft, 'Черновик обычного сообщения');
+      final reopened = ConversationController(
+        api,
+        onError: (_) {},
+        onTurnFinished: () {},
+      )..threadId = 't';
+      addTearDown(reopened.dispose);
+      await reopened.reload();
+      expect(reopened.pendingQuestions, isEmpty);
+      final original = CodexQuestion.parse(
+        question['questions'],
+        asynchronous: true,
+      );
+      final first = reopened.questionDraft('a', [
+        original.first,
+      ], individual: true);
+      expect(reopened.confirmedChoice(first, original.first), 1);
+    },
+  );
+
+  testWidgets(
+    'remote answer updates inline cards and retains another freeform draft',
     (t) async {
       final api = ApiClient();
       final c = ConversationController(
@@ -267,107 +392,101 @@ void main() {
       addTearDown(c.dispose);
       addTearDown(api.close);
       event(c, prompt('a'));
-      final d = c.pendingQuestions.single..text['1'] = 'Сохранить черновик';
+      final item = c.items.single;
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: QuestionDialog(controller: c, response: d),
+            body: SingleChildScrollView(
+              child: MessageTile(item: item, controller: c, onError: (_) {}),
+            ),
           ),
         ),
       );
-      event(c, answer(['["request_user_input_async","a",0]']));
+      await t.enterText(find.byType(TextField), 'Сохранить черновик');
+      event(c, answer([asyncQuestionId('a', '0')]));
       await t.pumpAndSettle();
-      expect(find.text('Первый вопрос?'), findsNothing);
-      expect(find.text('Второй вопрос?'), findsOneWidget);
+      expect(find.text('Вопрос закрыт'), findsOneWidget);
       expect(
         t.widget<TextField>(find.byType(TextField)).controller!.text,
         'Сохранить черновик',
       );
-      event(c, answer(['["request_user_input_async","a",1]']));
+      event(c, answer([asyncQuestionId('a', '1')]));
       await t.pumpAndSettle();
-      expect(find.text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'), findsOneWidget);
-      expect(
-        t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
-            .onPressed,
-        isNull,
-      );
-      expect(d.text, isEmpty);
-      expect(t.takeException(), isNull);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Вопрос закрыт'), findsNWidgets(2));
     },
   );
 
-  testWidgets(
-    'question_strip_stays_above_composer_outside_history_on_small_screens',
-    (t) async {
-      t.view.physicalSize = const Size(320, 740);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.resetPhysicalSize);
-      addTearDown(t.view.resetDevicePixelRatio);
-      final a =
-          app.AppController(
-              api: ApiClient(
-                client: MockClient((_) async => http.Response('{}', 200)),
-              ),
-            )
-            ..authenticated = true
-            ..connection = app.ConnectionState.connected;
-      addTearDown(a.dispose);
-      final c = a.conversation..threadId = 't';
-      for (var i = 0; i < 25; i++) {
-        event(c, {'id': 'text-$i', 'type': 'agentMessage', 'text': 'Обычное сообщение $i'});
-      }
-      event(c, prompt('a'));
-      event(c, prompt('b'));
-      c.approvals = [
-        {
-          'id': 'native',
-          'method': 'item/tool/requestUserInput',
-          'params': {
-            'questions': [
-              {'id': 'native-question', 'question': 'Первоначальный вопрос'},
-            ],
-          },
-        },
-      ];
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ConversationScreen(appController: a, onCreate: () async {}),
-          ),
+  testWidgets('question_cards_scroll_inside_history_on_small_screens', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 740);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final a =
+        app.AppController(
+            api: ApiClient(
+              client: MockClient((_) async => http.Response('{}', 200)),
+            ),
+          )
+          ..authenticated = true
+          ..connection = app.ConnectionState.connected;
+    addTearDown(a.dispose);
+    final c = a.conversation..threadId = 't';
+    for (var i = 0; i < 25; i++) {
+      event(c, {
+        'id': 'text-$i',
+        'type': 'agentMessage',
+        'text': 'Обычное сообщение $i',
+      });
+    }
+    event(c, prompt('a'));
+    event(c, prompt('b'));
+    c.handleEvent('approval/requested', {
+      'id': 'native',
+      'method': 'item/tool/requestUserInput',
+      'params': {
+        'threadId': 't',
+        'turnId': 'turn',
+        'questions': [
+          {'id': 'native-question', 'question': 'Первоначальный вопрос'},
+        ],
+      },
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationScreen(appController: a, onCreate: () async {}),
         ),
-      );
-      await t.pumpAndSettle();
-      final bar = find.byKey(const ValueKey('question-bar'));
-      expect(find.text('Вопросы: 5'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('conversation-history')),
-          matching: find.byType(QuestionBar),
-        ),
-        findsNothing,
-      );
-      expect(find.byType(ApprovalCard), findsNothing);
-      expect(find.byType(Card), findsNothing);
-      expect(t.getSize(bar).height, lessThanOrEqualTo(60));
-      final before = t.getTopLeft(bar);
-      expect(
-        t.getBottomLeft(bar).dy,
-        lessThanOrEqualTo(t.getTopLeft(find.byType(Composer)).dy),
-      );
-      await t.drag(
-        find.byKey(const ValueKey('conversation-history')),
-        const Offset(0, 200),
-      );
-      await t.pumpAndSettle();
-      expect(t.getTopLeft(bar), before);
-      c.handleEvent('approval/resolved', {'id': 'native'});
-      event(c, answer(['a', 'b']));
-      await t.pumpAndSettle();
-      expect(bar, findsNothing);
-      expect(t.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await t.pumpAndSettle();
+    final history = find.byKey(const ValueKey('conversation-history'));
+    final cards = find.descendant(
+      of: history,
+      matching: find.byType(InlineQuestionCard),
+    );
+    expect(cards, findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('composer-region')),
+        matching: find.byType(InlineQuestionCard),
+      ),
+      findsNothing,
+    );
+    final q = find.text('Первоначальный вопрос');
+    expect(q, findsOneWidget);
+    final y = t.getTopLeft(q).dy;
+    await t.drag(history, const Offset(0, 200));
+    await t.pumpAndSettle();
+    expect(q.evaluate().isEmpty || (t.getTopLeft(q).dy - y).abs() > 10, isTrue);
+    c.handleEvent('approval/resolved', {'id': 'native'});
+    event(c, answer(['a', 'b']));
+    await t.pumpAndSettle();
+    expect(c.pendingQuestions, isEmpty);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets(
     'reply_history_shows_readable_answers_and_leaves_embedded_examples_unchanged',

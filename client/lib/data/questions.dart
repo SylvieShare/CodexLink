@@ -119,8 +119,13 @@ class QuestionDraft {
   final List<CodexQuestion> questions;
   final Map<String, int> selections = {};
   final Map<String, String> text = {};
-  bool busy = false, sent = false;
+  final confirmedSelections = <String, int>{};
+  final committedText = <String>{};
+  bool busy = false, sent = false, dismissed = false, submitted = false;
   String? requestId;
+
+  String dismissalId(CodexQuestion q) =>
+      approvalId == null ? asyncQuestionId(sourceId, q.id) : 'native:$approvalId';
 
   String answer(CodexQuestion q) {
     final selected = selections[q.id];
@@ -130,6 +135,8 @@ class QuestionDraft {
 
   bool get valid =>
       questions.isNotEmpty && questions.every((q) => answer(q).isNotEmpty);
+  bool get readyToSend => valid && questions.every((q) =>
+      (selections[q.id] ?? -1) >= 0 || committedText.contains(q.id));
   JsonMap get result => {
     'answers': {
       for (final q in questions)
@@ -150,6 +157,7 @@ class QuestionDraft {
           !ids.contains(asyncQuestionId(sourceId, q.id))) {
         return false;
       }
+      committedText.remove(q.id);
       text.remove(q.id);
       selections.remove(q.id);
       return true;

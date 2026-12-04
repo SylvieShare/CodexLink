@@ -32,6 +32,7 @@ builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton<DeviceAuth>();
 builder.Services.AddSingleton<EventHub>();
 builder.Services.AddSingleton<CodexRpc>();
+builder.Services.AddSingleton<QuestionDismissals>();
 builder.Services.AddSingleton<TaskNotifications>();
 builder.Services.AddHostedService(services => services.GetRequiredService<TaskNotifications>());
 builder.Services.AddHostedService(services => services.GetRequiredService<CodexRpc>());
@@ -165,7 +166,18 @@ app.MapPost("/api/threads", async (CreateThreadRequest request, SessionService s
     context.Response.Headers.Location = "/api/threads/" + result?["thread"].String("id");
     return JsonResult(result, 201);
 });
-app.MapGet("/api/threads/{id}", async (string id, bool? archived, bool? reopen, SessionService sessions, CancellationToken ct) => JsonResult(await sessions.SnapshotAsync(id, archived ?? false, ct, reopen ?? false)));
+app.MapGet("/api/threads/{id}", async (string id, bool? archived, bool? reopen, SessionService sessions, TaskNotifications notifications, CancellationToken ct) =>
+{
+    var snapshot = await sessions.SnapshotAsync(id, archived ?? false, ct, reopen ?? false);
+    notifications.AddQuestionState(id, snapshot);
+    return JsonResult(snapshot);
+});
+app.MapPost("/api/threads/{id}/questions/dismiss", async (string id, DismissQuestionRequest request, SessionService sessions, TaskNotifications notifications, CancellationToken ct) =>
+{
+    await sessions.AuthorizeAsync(id, ct);
+    await notifications.DismissAsync(id, request.QuestionId);
+    return TypedResults.NoContent();
+});
 app.MapGet("/api/threads/{id}/control", async (string id, SessionService sessions, CancellationToken ct) =>
     JsonResult(await sessions.CheckControlAsync(id, ct)));
 app.MapPut("/api/threads/{id}/name", async (string id, SetThreadNameRequest request, SessionService sessions, CancellationToken ct) =>

@@ -99,56 +99,26 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
-      await show(
-        t,
-        ApprovalCard(
-          approval: c.approvals.single,
-          controller: c,
-          onError: (e) => fail('$e'),
-        ),
-      );
-      await t.tap(find.byTooltip('Ответить на вопрос'));
-      await t.pumpAndSettle();
+      await show(t, SingleChildScrollView(child: NativeQuestionCard(controller: c, approval: c.approvals.single)));
       expect(find.text('Сначала проверить главный сценарий, затем выпустить.'), findsOneWidget);
-      expect(
-        t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
-            .onPressed,
-        isNull,
-      );
       expect(find.byKey(const ValueKey('question-choice-other')), findsNothing);
       await t.tap(find.byKey(const ValueKey('question-choice-option-0')));
       await t.pump();
-      await t.ensureVisible(find.byKey(const ValueKey('question-other-other')));
-      await t.tap(find.byKey(const ValueKey('question-other-other')));
-      await t.pump();
-      await t.enterText(
-        find.byKey(const ValueKey('question-other-text')),
-        'Телефон и браузер',
-      );
-      await t.ensureVisible(find.byKey(const ValueKey('question-secret-text')));
-      final secret = t.widget<TextField>(
-        find.byKey(const ValueKey('question-secret-text')),
-      );
+      expect(posts, isEmpty);
+      final other = find.byKey(const ValueKey('question-other-other'));
+      await t.ensureVisible(other); await t.tap(other); await t.pump();
+      await t.enterText(find.byKey(const ValueKey('question-other-text')), 'Телефон и браузер'); await t.pump();
+      final commitOther = find.byKey(const ValueKey('question-other-submit'));
+      await t.ensureVisible(commitOther); await t.tap(commitOther); await t.pump();
+      final field = find.byKey(const ValueKey('question-secret-text'));
+      await t.ensureVisible(field);
+      final secret = t.widget<TextField>(find.descendant(of:field,matching:find.byType(TextField)));
       expect(secret.obscureText, isTrue);
       expect(secret.enableSuggestions, isFalse);
-      expect(
-        t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
-            .onPressed,
-        isNull,
-      );
-      await t.enterText(
-        find.byKey(const ValueKey('question-secret-text')),
-        'private fixture',
-      );
-      t.view.viewInsets = const FakeViewPadding(bottom: 280);
-      t.view.physicalSize = const Size(320, 640);
-      addTearDown(t.view.resetViewInsets);
-      await t.pumpAndSettle();
-      expect(t.takeException(), isNull);
-      await t.tap(find.text('Отправить ответ'));
-      await t.pumpAndSettle();
+      await t.enterText(field,'private fixture');await t.pump();
+      expect(posts,isEmpty);
+      final send = find.byKey(const ValueKey('question-secret-submit'));
+      await t.ensureVisible(send); await t.tap(send); await t.pumpAndSettle();
       expect(posts, [
         {
           'result': {
@@ -166,7 +136,8 @@ void main() {
           },
         },
       ]);
-      expect(find.byType(QuestionDialog), findsNothing);
+      expect(find.text('Ответ отправлен'), findsOneWidget);
+      expect(find.text('private fixture'), findsNothing);
       expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
     },
   );
@@ -184,42 +155,16 @@ void main() {
       });
       c.approvals = [approval()];
       final d = draft(native: true);
-      await show(
-        t,
-        Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => QuestionDialog(controller: c, response: d),
-            ),
-            child: const Text('Открыть'),
-          ),
-        ),
-      );
-      await t.tap(find.text('Открыть'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Отправить ответ'));
-      await t.pumpAndSettle();
+      final original = List<CodexQuestion>.of(d.questions);
+      Widget card() => InlineQuestionCard(controller:c, draft:d, questions:original);
+      await show(t, card());
+      await t.tap(find.text('Поэтапно'));await t.pumpAndSettle();
       expect(find.text('Временно недоступно'), findsOneWidget);
       expect(d.answer(d.questions.single), 'Поэтапно');
-      await t.tap(find.text('Ответить позже'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Открыть'));
-      await t.pumpAndSettle();
-      expect(
-        t
-            .widget<ListTile>(find.byKey(const ValueKey('question-q-option-0')))
-            .selected,
-        isTrue,
-      );
-      await t.tap(find.text('Отправить ответ'));
-      await t.pump();
-      expect(
-        t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправка…'))
-            .onPressed,
-        isNull,
-      );
+      await show(t,const SizedBox()); await show(t,card());
+      expect(d.selections['q'],0);
+      await t.tap(find.text('Поэтапно'));await t.pump();
+      expect(d.busy,isTrue);
       await c.submitQuestion(d);
       expect(count, 2);
       pending.complete(http.Response('', 204));
@@ -237,16 +182,11 @@ void main() {
     });
     c.approvals = [approval()];
     final d = draft(native: true);
-    await show(t, QuestionDialog(controller: c, response: d));
-    c.handleEvent('approval/resolved', {'id': 'pending'});
+    await show(t, InlineQuestionCard(controller:c, draft:d, questions:List.of(d.questions)));
+    c.handleEvent('approval/resolved', {'id':'pending'});
     await t.pumpAndSettle();
-    expect(find.text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'), findsOneWidget);
-    expect(
-      t
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Отправить ответ'))
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('Вопрос закрыт'), findsOneWidget);
+    expect(find.text('Поэтапно'), findsNothing);
     await expectLater(c.submitQuestion(d), throwsA(isA<ApiError>()));
     expect(calls, 0);
   });
@@ -465,12 +405,10 @@ void main() {
         ],
       });
       c.items.add(item);
-      await show(t, QuestionBar(controller: c));
+      await show(t, SingleChildScrollView(child: MessageTile(item:item,controller:c,onError:(_){})));
       expect(find.text('Какой стиль нужен?'), findsOneWidget);
-      await t.tap(find.byTooltip('Ответить на вопрос'));
-      await t.pumpAndSettle();
       expect(find.text('Кратко (рекомендуется)'), findsOneWidget);
-      await t.tap(find.text('Другой ответ'));
+      await t.tap(find.text('Свой ответ'));
       await t.pump();
       await t.enterText(find.byType(TextField), 'Свой стиль');
       await t.pump();
@@ -481,7 +419,7 @@ void main() {
         '["request_user_input_async","async",0]',
       );
       expect(QuestionReply.parse(posts.single['text']).single.answer, 'Свой стиль');
-      expect(find.byKey(const ValueKey('question-bar')), findsNothing);
+      expect(find.text('Ответ отправлен'), findsOneWidget);
     },
   );
 

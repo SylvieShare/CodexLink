@@ -1,256 +1,363 @@
 import 'package:flutter/material.dart';
 
+import '../data/api_client.dart';
 import '../data/conversation_controller.dart';
 import '../data/questions.dart';
-import 'composer_status_bar.dart';
 
-class QuestionBar extends StatelessWidget {
-  const QuestionBar({super.key, required this.controller});
-  final ConversationController controller;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      final pending = controller.pendingQuestions;
-      if (pending.isEmpty) return const SizedBox.shrink();
-      final response = pending.first;
-      final count = pending.fold<int>(
-        0,
-        (sum, draft) => sum + draft.questions.length,
-      );
-      void showQuestions() => showDialog<void>(
-        context: context,
-        builder: (_) =>
-            QuestionDialog(controller: controller, response: response),
-      );
-      final available = controller.questionAvailable(response);
-      return ComposerStatusBar(
-        key: const ValueKey('question-bar'),
-        icon: Icons.question_answer_outlined,
-        title: 'Вопросы: $count',
-        subtitle: response.questions.first.title,
-        onTap: available ? showQuestions : null,
-        actions: [
-          IconButton(
-            tooltip: response.requestId != null ? 'Проверить отправку' : 'Ответить на вопрос',
-            onPressed: available ? showQuestions : null,
-            icon: Icon(
-              response.requestId != null ? Icons.refresh : Icons.reply_rounded,
-              size: 20,
-            ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class QuestionDialog extends StatefulWidget {
-  const QuestionDialog({
+class NativeQuestionCard extends StatelessWidget {
+  const NativeQuestionCard({
     super.key,
     required this.controller,
-    required this.response,
+    required this.approval,
   });
   final ConversationController controller;
-  final QuestionDraft response;
+  final JsonMap approval;
+
   @override
-  State<QuestionDialog> createState() => _QuestionDialogState();
+  Widget build(BuildContext context) {
+    final id = approval['id'] as String;
+    final questions = CodexQuestion.parse(
+      asMap(approval['params'])['questions'],
+    );
+    if (questions.isEmpty) return const SizedBox.shrink();
+    return InlineQuestionCard(
+      key: ValueKey(id),
+      controller: controller,
+      draft: controller.questionDraft(id, questions, approvalId: id),
+      questions: questions,
+    );
+  }
 }
 
-class _QuestionDialogState extends State<QuestionDialog> {
-  late final _text = {
-    for (final q in widget.response.questions)
-      q.id: TextEditingController(text: widget.response.text[q.id]),
-  };
-  String? _error;
+class InlineQuestionCard extends StatefulWidget {
+  const InlineQuestionCard({
+    super.key,
+    required this.controller,
+    required this.draft,
+    required this.questions,
+  });
+  final ConversationController controller;
+  final QuestionDraft draft;
+  final List<CodexQuestion> questions;
+  @override
+  State<InlineQuestionCard> createState() => _InlineQuestionCardState();
+}
 
-  Future<void> _submit() async {
+class _InlineQuestionCardState extends State<InlineQuestionCard> {
+  String? _error;
+  QuestionDraft get draft => widget.draft;
+  ConversationController get chat => widget.controller;
+
+  Future<void> _act(Future<void> Function() action) async {
     setState(() => _error = null);
     try {
-      await widget.controller.submitQuestion(widget.response);
-      if (mounted && widget.response.sent) Navigator.pop(context);
+      await action();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = '$error');
     }
+  }
+
+  Future<void> _choose(CodexQuestion q, int index) async {
+    if (chat.sending || draft.busy || draft.requestId != null) return;
+    setState(() {
+      draft.selections[q.id] = index;
+      draft.committedText.remove(q.id);
+      _error = null;
+    });
+    if (index >= 0 && draft.readyToSend) {
+      await _act(() => chat.submitQuestion(draft));
+    }
+  }
+
+  Future<void> _confirmText(CodexQuestion q) async {
+    if (draft.answer(q).isEmpty) return;
+    setState(() => draft.committedText.add(q.id));
+    if (draft.readyToSend) await _act(() => chat.submitQuestion(draft));
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: chat,
     builder: (context, _) {
-      final response = widget.response;
-      final available = widget.controller.questionAvailable(response);
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final known =
+          draft.approvalId == null ||
+          chat.approvals.any((a) => a['id'] == draft.approvalId);
+      final closed = draft.sent || !known;
       final editable =
-          available && !response.busy && response.requestId == null;
-      return PopScope(
-        canPop: !response.busy,
-        child: AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 24,
+          !closed &&
+          chat.questionAvailable(draft) &&
+          !chat.loading &&
+          !chat.sending &&
+          !chat.uncertain &&
+          !chat.speedBusy &&
+          !chat.permissionsBusy &&
+          !chat.dismissingQuestion &&
+          draft.requestId == null;
+      final multi = widget.questions.length > 1;
+      final skipped = chat.wasDismissed(draft, widget.questions.first);
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: closed
+              ? colors.surfaceContainerLow
+              : colors.primaryContainer.withValues(alpha: .28),
+          border: Border.all(
+            color: closed
+                ? colors.outlineVariant
+                : colors.primary.withValues(alpha: .5),
           ),
-          title: const Text('Ответить помощнику'),
-          content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(
-              // Tile ink must scroll inside this viewport, not paint on the
-              // dialog's Material behind its fixed title and actions.
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (!available)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text('Вопрос уже закрыт. Проверьте последние сообщения в чате.'),
-                      ),
-                    for (final (index, q) in response.questions.indexed) ...[
-                      if (q.header.isNotEmpty)
-                        Text(
-                          q.header,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      Text(
-                        '${response.questions.length > 1 ? '${index + 1}. ' : ''}${q.title}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final (optionIndex, option) in q.options.indexed)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: ListTile(
-                            key: ValueKey(
-                              'question-${q.id}-option-$optionIndex',
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(
-                                color: response.selections[q.id] == optionIndex
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .outlineVariant,
-                              ),
-                            ),
-                            leading: Icon(
-                              response.selections[q.id] == optionIndex
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                            ),
-                            title: Text(option.label),
-                            subtitle: option.description.isEmpty
-                                ? null
-                                : Text(option.description),
-                            selected: response.selections[q.id] == optionIndex,
-                            enabled: editable,
-                            onTap: editable
-                                ? () => setState(() {
-                                    response.selections[q.id] = optionIndex;
-                                  })
-                                : null,
-                          ),
-                        ),
-                      if (q.allowOther && q.options.isNotEmpty)
-                        ListTile(
-                          key: ValueKey('question-${q.id}-other'),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                          ),
-                          leading: Icon(
-                            response.selections[q.id] == -1
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                          ),
-                          title: const Text('Другой ответ'),
-                          selected: response.selections[q.id] == -1,
-                          enabled: editable,
-                          onTap: editable
-                              ? () => setState(() {
-                                  response.selections[q.id] = -1;
-                                })
-                              : null,
-                        ),
-                      if (q.options.isEmpty || response.selections[q.id] == -1)
-                        TextField(
-                          key: ValueKey('question-${q.id}-text'),
-                          controller: _text[q.id],
-                          enabled: editable,
-                          obscureText: q.secret,
-                          enableSuggestions: !q.secret,
-                          autocorrect: !q.secret,
-                          maxLines: q.secret ? 1 : 4,
-                          minLines: 1,
-                          maxLength: 20000,
-                          decoration: const InputDecoration(
-                            labelText: 'Ваш ответ',
-                            counterText: '',
-                          ),
-                          onChanged: (text) =>
-                              setState(() => response.text[q.id] = text),
-                        ),
-                      const SizedBox(height: 20),
-                    ],
-                    if (_error != null)
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    if (response.requestId != null && !response.busy)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          response.requestId = null;
-                          _error = null;
-                        }),
-                        child: const Text('Отправка не состоялась. Ответить ещё раз'),
-                      ),
-                  ],
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  closed ? Icons.task_alt_rounded : Icons.help_outline_rounded,
+                  size: 19,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    closed
+                        ? (skipped
+                              ? 'Вопрос снят'
+                              : draft.submitted
+                              ? 'Ответ отправлен'
+                              : 'Вопрос закрыт')
+                        : (multi ? 'Вопросы помощника' : 'Вопрос помощника'),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+                if (draft.busy)
+                  const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+            if (multi && !closed)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Ответы будут отправлены вместе после выбора последнего.',
+                  style: theme.textTheme.bodySmall,
                 ),
               ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: response.busy ? null : () => Navigator.pop(context),
-              child: Text(available ? 'Ответить позже' : 'Закрыть'),
-            ),
-            FilledButton(
-              onPressed:
-                  !available ||
-                      response.busy ||
-                      (!response.valid && response.requestId == null)
-                  ? null
-                  : _submit,
-              child: Text(
-                response.busy
-                    ? 'Отправка…'
-                    : response.requestId != null
-                    ? 'Проверить отправку'
-                    : 'Отправить ответ',
+            for (final (index, q) in widget.questions.indexed) ...[
+              const SizedBox(height: 10),
+              Text(
+                multi ? '${index + 1}. ${q.title}' : q.title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
+              for (final (i, option) in q.options.indexed)
+                if (!closed || chat.confirmedChoice(draft, q) == i)
+                  _Option(
+                    key: ValueKey('question-${q.id}-option-$i'),
+                    label: option.label,
+                    description: option.description,
+                    selected: closed || draft.selections[q.id] == i,
+                    onTap: editable ? () => _choose(q, i) : null,
+                  ),
+              if (!closed && q.allowOther && q.options.isNotEmpty)
+                _Option(
+                  key: ValueKey('question-${q.id}-other'),
+                  label: 'Свой ответ',
+                  description: '',
+                  selected: draft.selections[q.id] == -1,
+                  onTap: editable ? () => _choose(q, -1) : null,
+                ),
+              if (!closed &&
+                  (q.options.isEmpty || draft.selections[q.id] == -1)) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey('question-${q.id}-text'),
+                  initialValue: draft.text[q.id],
+                  enabled: editable,
+                  obscureText: q.secret,
+                  enableSuggestions: !q.secret,
+                  autocorrect: !q.secret,
+                  minLines: 1,
+                  maxLines: q.secret ? 1 : 4,
+                  maxLength: 20000,
+                  decoration: const InputDecoration(
+                    labelText: 'Ваш ответ',
+                    counterText: '',
+                  ),
+                  onChanged: (value) => setState(() {
+                    draft.text[q.id] = value;
+                    draft.committedText.remove(q.id);
+                  }),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: ValueKey('question-${q.id}-submit'),
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: Text(
+                      multi ? 'Подтвердить ответ' : 'Отправить ответ',
+                    ),
+                    onPressed: editable && draft.answer(q).isNotEmpty
+                        ? () => _confirmText(q)
+                        : null,
+                  ),
+                ),
+              ],
+            ],
+            if (_error != null && !closed)
+              Text(_error!, style: TextStyle(color: colors.error)),
+            if (!closed && draft.requestId != null)
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: chat.sending
+                        ? null
+                        : () => _act(() => chat.submitQuestion(draft)),
+                    child: const Text('Проверить отправку'),
+                  ),
+                  TextButton(
+                    onPressed: chat.sending
+                        ? null
+                        : () => setState(() {
+                            draft.requestId = null;
+                            _error = null;
+                          }),
+                    child: const Text('Отправка не состоялась'),
+                  ),
+                ],
+              ),
+            if (!closed && chat.questionDismissalSupported)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.done_all_rounded, size: 17),
+                  label: Text(
+                    multi ? 'Пропустить весь запрос' : 'Уже ответил в чате',
+                  ),
+                  onPressed:
+                      chat.canDismissQuestion(
+                        draft.dismissalId(widget.questions.first),
+                      )
+                      ? () => _act(
+                          () => chat.dismissQuestion(
+                            draft.threadId,
+                            draft.dismissalId(widget.questions.first),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
           ],
         ),
       );
     },
   );
+}
 
+class _Option extends StatelessWidget {
+  const _Option({
+    super.key,
+    required this.label,
+    required this.description,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label, description;
+  final bool selected;
+  final VoidCallback? onTap;
   @override
-  void dispose() {
-    for (final text in _text.values) {
-      text.dispose();
-    }
-    super.dispose();
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? colors.primaryContainer : colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: selected ? colors.primary : colors.outlineVariant,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 19,
+                    color: selected ? colors.primary : colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label),
+                        if (description.isNotEmpty)
+                          Text(
+                            description,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+class QuestionReminder extends StatelessWidget {
+  const QuestionReminder({
+    super.key,
+    required this.controller,
+    required this.id,
+    required this.title,
+  });
+  final ConversationController controller;
+  final String id, title;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: const Icon(Icons.help_outline_rounded),
+      title: Text(title),
+      subtitle: const Text('Вопрос из предыдущих сообщений'),
+      trailing: IconButton(
+        tooltip: 'Уже ответил в чате',
+        icon: const Icon(Icons.done_all_rounded),
+        onPressed: controller.canDismissQuestion(id)
+            ? () async {
+                try {
+                  await controller.dismissQuestion(controller.threadId!, id);
+                } catch (error) {
+                  controller.onError(error);
+                }
+              }
+            : null,
+      ),
+    ),
+  );
 }

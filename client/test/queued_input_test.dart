@@ -1,3 +1,4 @@
+import 'package:codex_link/ui/question_prompt.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -550,7 +551,7 @@ void main() {
         );
         await t.pump(const Duration(milliseconds: 200));
         expect(find.byKey(const ValueKey('active-goal-bar')), findsOneWidget);
-        expect(find.byKey(const ValueKey('question-bar')), findsOneWidget);
+        expect(find.descendant(of:find.byKey(const ValueKey('composer-status-bars')),matching:find.byType(InlineQuestionCard)), findsNothing);
         expect(find.byKey(const ValueKey('queued-input-bar')), findsOneWidget);
         expect(
           find.byKey(const ValueKey('accepted-steer-accepted-preview')),

@@ -119,6 +119,40 @@ class NotificationTests(GatewayFixture):
             self.until(lambda: any(r['questionId']==n['questionId'] for r in self.batch(baseline)['items'] if r['status']=='resolved'))
             self.assertEqual(indicator(), index < len(notices)-1)
 
+    def test_manual_async_dismissal_is_per_question_durable_and_does_not_send_an_answer(self):
+        tid = self.create()
+        base = f'/api/threads/{tid}'
+        baseline = self.batch()
+        self.send(tid,'async questions')
+        self.until(lambda:len(self.request('GET',base)[1]['pendingQuestionReminders'])==2)
+        keys = [r['id'] for r in self.request('GET',base)[1]['pendingQuestionReminders']]
+        with self.ws() as events:
+            self.assertEqual(self.request('POST',base+'/questions/dismiss',{'questionId':keys[0]})[0],204)
+            while True:
+                event = json.loads(events.recv(timeout=3))
+                if event.get('method')=='thread/question/dismissed':break
+            self.assertEqual(event['params']['questionId'],keys[0])
+            self.assertTrue(event['params']['hasPendingQuestion'])
+        self.assertEqual(self.request('POST',base+'/questions/dismiss',{'questionId':keys[0]})[0],204)
+        self.assertEqual([q['id'] for q in self.request('GET',base)[1]['pendingQuestionReminders']],keys[1:])
+        self.assertEqual(self.request('POST',base+'/questions/dismiss',{'questionId':keys[1]})[0],204)
+        # Cards recovered from history can predate the gateway's notification journal.
+        old = '["request_user_input_async","historical",3]'
+        self.assertEqual(self.request('POST',base+'/questions/dismiss',{'questionId':old})[0],204)
+        self.assertEqual(set(self.request('GET',base)[1]['dismissedQuestionIds']),set(keys+[old]))
+        self.assertEqual(self.calls('turn/steer'), [])
+        self.assertEqual(len(self.calls('turn/start')),1)
+        self.assertEqual([r['status'] for r in self.batch(baseline)['items']],['resolved','resolved'])
+        self.restart()
+        store=json.loads((self.data/'dismissed-questions.json').read_text())
+        self.assertEqual(set(store[tid]),set(keys+[old]))
+        # This fixture has a stable external thread id across runtime restarts.
+        other='/api/threads/outside'
+        self.assertNotIn(old,self.request('GET',other)[1]['dismissedQuestionIds'])
+        self.assertEqual(self.request('POST',other+'/questions/dismiss',{'questionId':old})[0],204)
+        self.restart()
+        self.assertIn(old,self.request('GET',other)[1]['dismissedQuestionIds'])
+
     def test_notification_duplicate_and_interrupted_turns_do_not_alert_twice(self):
         baseline = self.batch()
         tid = self.create()

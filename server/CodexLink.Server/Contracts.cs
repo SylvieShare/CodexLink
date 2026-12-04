@@ -24,6 +24,7 @@ public sealed record SetPermissionsRequest(string Preset);
 public sealed record SetSpeedRequest(string Mode);
 /// <summary>Answer an active Codex server request.</summary>
 public sealed record ApprovalRequest(JsonElement Result);
+public sealed record DismissQuestionRequest(string QuestionId);
 /// <summary>An uploaded file owned by a thread.</summary>
 public sealed record AttachmentRecord(string Id, string Name, long Size, string ContentType, string ThreadId, string ProjectId, DateTimeOffset CreatedAt, bool Referenced, bool IsImage);
 /// <summary>Stable error envelope suitable for clients and logs.</summary>
@@ -49,6 +50,8 @@ public sealed class ApiException(int status, string code, string message) : Exce
 [JsonSerializable(typeof(SetPermissionsRequest))]
 [JsonSerializable(typeof(SetSpeedRequest))]
 [JsonSerializable(typeof(ApprovalRequest))]
+[JsonSerializable(typeof(DismissQuestionRequest))]
+[JsonSerializable(typeof(Dictionary<string, string[]>))]
 [JsonSerializable(typeof(AttachmentRecord))]
 [JsonSerializable(typeof(AttachmentRecord[]))]
 [JsonSerializable(typeof(ProjectConfig[]))]

@@ -105,6 +105,11 @@ class ConversationController extends ChangeNotifier {
   List<JsonMap> approvals = [];
   final Map<String, QuestionDraft> _questionDrafts = {};
   final Set<String> _answeredQuestionIds = {};
+  final _replyItems = <String, String>{};
+  final _dismissedQuestionIds = <String>{};
+  final pendingQuestionReminders = <String, String>{};
+  bool questionDismissalSupported = false;
+  bool dismissingQuestion = false;
   List<JsonMap> files = [];
   bool queueSupported = false;
   bool immediateInputSupported = false;
@@ -323,6 +328,7 @@ class ConversationController extends ChangeNotifier {
   Future<void> select(String id, {bool archived = false}) async {
     if (sending ||
         uncertain ||
+        dismissingQuestion ||
         permissionsBusy ||
         speedBusy ||
         queueActionBusy) {
@@ -357,6 +363,11 @@ class ConversationController extends ChangeNotifier {
         ? null
         : asMap(jsonDecode(pendingQueue));
     _answeredQuestionIds.clear();
+    _replyItems.clear();
+    _dismissedQuestionIds.clear();
+    pendingQuestionReminders.clear();
+    questionDismissalSupported = false;
+    dismissingQuestion = false;
     goalMode = false;
     this.archived = archived;
     detached = false;
@@ -424,8 +435,17 @@ class ConversationController extends ChangeNotifier {
       serviceTier = snapshot['serviceTier'] as String?;
       serviceTierKnown = snapshot['serviceTierKnown'] == true;
       approvals = asMaps(snapshot['approvals']);
+      questionDismissalSupported = snapshot['dismissedQuestionIds'] is List;
+      _dismissedQuestionIds.addAll((snapshot['dismissedQuestionIds'] as List? ?? []).whereType<String>().map(_questionId));
+      pendingQuestionReminders.clear();
+      for (final entry in asMaps(snapshot['pendingQuestionReminders'])) {
+        if (entry['id'] case final String id) {
+          pendingQuestionReminders[_questionId(id)] = entry['preview'] as String? ?? 'Вопрос из истории чата';
+        }
+      }
       files = asMaps(snapshot['attachments']);
       _applyLatest(history);
+      for (final approval in approvals) { _insertQuestionItem(approval); }
       if (queueSupported) await refreshQueue();
     } finally {
       if (generation == _generation) {
@@ -544,6 +564,9 @@ class ConversationController extends ChangeNotifier {
         // completed/longer live message with an older snapshot of that item.
         if (existing.text.length >= (item['text'] as String? ?? '').length &&
             existing.text.isNotEmpty) {
+          if (item['questions'] is List && existing.data['questions'] == null) {
+            existing.data['questions'] = item['questions'];
+          }
           continue;
         }
         existing.replace(item, isStreaming: false);
@@ -615,6 +638,7 @@ class ConversationController extends ChangeNotifier {
       return;
     }
     if (method == 'approval/resolved') {
+      pendingQuestionReminders.remove('native:${parameters['id']}');
       approvals.removeWhere((a) => a['id'] == parameters['id']);
       notifyListeners();
       return;
@@ -623,12 +647,19 @@ class ConversationController extends ChangeNotifier {
       if (asMap(parameters['params'])['threadId'] == threadId) {
         approvals.removeWhere((a) => a['id'] == parameters['id']);
         approvals.add(parameters);
+        _insertQuestionItem(parameters);
         notifyListeners();
       }
       return;
     }
     if (parameters['threadId'] != threadId) return;
     switch (method) {
+      case 'thread/question/dismissed':
+      case 'thread/question/resolved':
+        if (parameters['questionId'] case final String raw) {
+          _closeQuestion(_questionId(raw), manual: method == 'thread/question/dismissed');
+          notifyListeners();
+        }
       case 'thread/name/updated':
         thread = {...thread, 'name': parameters['threadName'] ?? parameters['name']};
         notifyListeners();
@@ -1198,10 +1229,9 @@ class ConversationController extends ChangeNotifier {
   QuestionDraft questionDraft(
     String sourceId,
     List<CodexQuestion> questions, {
-    String? approvalId,
+    String? approvalId, bool individual = false,
   }) {
-    final key =
-        '$threadId:${approvalId == null ? 'message' : 'approval'}:$sourceId';
+    final key = jsonEncode([threadId, approvalId, sourceId, if (individual) questions.single.id]);
     if (!_questionDrafts.containsKey(key) && _questionDrafts.length >= 128) {
       _questionDrafts.remove(_questionDrafts.keys.first);
     }
@@ -1215,6 +1245,7 @@ class ConversationController extends ChangeNotifier {
       ),
     );
     response.resolve(_answeredQuestionIds);
+    response.resolve(_dismissedQuestionIds);
     return response;
   }
 
@@ -1243,14 +1274,60 @@ class ConversationController extends ChangeNotifier {
 
   void _readQuestionReplies(JsonMap item) {
     if (item['type'] != 'userMessage') return;
-    _resolveQuestionIds(
-      QuestionReply.fromContent(item['content']).map((reply) => reply.id),
-    );
+    final replies = QuestionReply.fromContent(item['content']);
+    for (final reply in replies) {
+      if (item['id'] case final String id) _replyItems[reply.id] = id;
+    }
+    _resolveQuestionIds(replies.map((reply) => reply.id));
+  }
+
+  bool wasDismissed(QuestionDraft draft, CodexQuestion q) =>
+      draft.dismissed || _dismissedQuestionIds.contains(draft.dismissalId(q));
+
+  int? confirmedChoice(QuestionDraft draft, CodexQuestion q) {
+    if (q.secret) return null;
+    final key = draft.dismissalId(q);
+    final item = _byId[_replyItems[key] ?? _replyItems[draft.sourceId]];
+    if (item != null) {
+      for (final reply in QuestionReply.fromContent(item.data['content'])) {
+        if (reply.id != key && reply.id != draft.sourceId) continue;
+        final index = q.options.indexWhere((o) => o.label == reply.answer);
+        return index >= 0 ? index : null;
+      }
+    }
+    return draft.confirmedSelections[q.id];
+  }
+
+  Iterable<MapEntry<String,String>> get unloadedQuestionReminders => archived || detached ? const [] : pendingQuestionReminders.entries.where((entry) {
+    final id = entry.key;
+    if (id.startsWith('native:')) return !_byId.containsKey('codexlink-question:${id.substring(7)}');
+    final source = _asyncQuestionSource(id);
+    return source != null && !_byId.containsKey(source) &&
+        !_dismissedQuestionIds.contains(id) && !_answeredQuestionIds.contains(id);
+  });
+
+  void _insertQuestionItem(JsonMap approval) {
+    if (approval['method'] != 'item/tool/requestUserInput' || approval['id'] is! String) return;
+    final params = asMap(approval['params']);
+    if (asMaps(params['questions']).isEmpty) return;
+    final id = 'codexlink-question:${approval['id']}';
+    if (_byId.containsKey(id)) return;
+    final turn = params['turnId'] as String? ?? activeTurnId ?? '';
+    final item = ConversationItem(id, turn, {'type':'codexlinkQuestion', 'approval':approval});
+    _byId[id] = item;
+    var anchor = items.lastIndexWhere((e) => e.turnId == turn && e.id == params['itemId']);
+    if (anchor < 0 && turn.isNotEmpty) anchor = items.lastIndexWhere((e) => e.turnId == turn);
+    items.insert(anchor < 0 ? items.length : anchor + 1,item);
   }
 
   void _resolveQuestionIds(Iterable<String> ids) {
     final resolved = ids.toSet();
     if (resolved.isEmpty) return;
+    pendingQuestionReminders.removeWhere((id, _) {
+      if (resolved.contains(id)) return true;
+      if (id.startsWith('native:')) return false;
+      return resolved.contains(_asyncQuestionSource(id));
+    });
     _answeredQuestionIds.addAll(resolved);
     // Bound replay bookkeeping to the current thread and recent question IDs.
     while (_answeredQuestionIds.length > 8192) {
@@ -1258,6 +1335,60 @@ class ConversationController extends ChangeNotifier {
     }
     for (final response in _questionDrafts.values) {
       if (response.threadId == threadId) response.resolve(resolved);
+    }
+  }
+
+  static String? _asyncQuestionSource(String id) {
+    try {
+      final parts = jsonDecode(id);
+      return parts is List && parts.length == 3 && parts[1] is String ? parts[1] as String : null;
+    } on FormatException { return null; }
+  }
+
+  static String _questionId(String id) {
+    if (id.startsWith('native:')) return id;
+    try { return jsonEncode(jsonDecode(id)); } on FormatException { return id; }
+  }
+
+  void _closeQuestion(String id, {required bool manual}) {
+    pendingQuestionReminders.remove(id);
+    if (id.startsWith('native:')) {
+      final approval = id.substring(7);
+      approvals.removeWhere((a) => a['id'] == approval && a['method'] == 'item/tool/requestUserInput');
+      for (final draft in _questionDrafts.values) {
+        if (draft.threadId == threadId && draft.approvalId == approval) {
+          draft.sent = true;
+          if (manual) draft.dismissed = true;
+          draft.text.clear();
+          draft.selections.clear();
+        }
+      }
+    } else {
+      if (manual) _dismissedQuestionIds.add(id);
+      _resolveQuestionIds([id]);
+    }
+  }
+
+  bool canDismissQuestion(String id) => questionDismissalSupported && threadId != null &&
+      !archived && !detached && !loading && !sending && !dismissingQuestion &&
+      (!id.startsWith('native:') || canControl);
+
+  Future<void> dismissQuestion(String expectedThread, String questionId) async {
+    if (expectedThread != threadId || !canDismissQuestion(questionId)) throw const ApiError('Сейчас вопрос нельзя снять. Обновите состояние чата.');
+    final id = threadId!;
+    final session = _sessionGeneration;
+    dismissingQuestion = true;
+    notifyListeners();
+    try {
+      await api.request('POST','/api/threads/$id/questions/dismiss', body: {'questionId':questionId});
+      if (!_disposed && session == _sessionGeneration && threadId == id) {
+        _closeQuestion(questionId, manual: true);
+      }
+    } finally {
+      if (!_disposed && session == _sessionGeneration && threadId == id) {
+        dismissingQuestion = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1273,7 +1404,7 @@ class ConversationController extends ChangeNotifier {
   Future<void> submitQuestion(QuestionDraft response) async {
     if (response.busy || response.sent) return;
     if (!questionAvailable(response)) throw const ApiError('На вопрос уже ответили или он устарел.');
-    if (sending || uncertain || loading || permissionsBusy || speedBusy) {
+    if (sending || uncertain || loading || permissionsBusy || speedBusy || dismissingQuestion) {
       throw const ApiError('Дождитесь завершения синхронизации или отправки и ответьте на вопрос.');
     }
     if (!response.valid) throw const ApiError('Ответьте на каждый вопрос.');
@@ -1283,6 +1414,9 @@ class ConversationController extends ChangeNotifier {
               .map((q) => asyncQuestionId(response.sourceId, q.id))
               .toList()
         : <String>[];
+    final selected = { for (final q in response.questions)
+      if (!q.secret && (response.selections[q.id] ?? -1) >= 0) q.id: response.selections[q.id]!,
+    };
     response.busy = true;
     sending = true;
     notifyListeners();
@@ -1323,6 +1457,8 @@ class ConversationController extends ChangeNotifier {
           rethrow;
         }
       }
+      response.submitted = true;
+      response.confirmedSelections.addAll(selected);
       response.sent = true;
       if (!_disposed &&
           session == _sessionGeneration &&
@@ -1575,6 +1711,11 @@ class ConversationController extends ChangeNotifier {
     queueError = null;
     _questionDrafts.clear();
     _answeredQuestionIds.clear();
+    _replyItems.clear();
+    _dismissedQuestionIds.clear();
+    pendingQuestionReminders.clear();
+    questionDismissalSupported = false;
+    dismissingQuestion = false;
     _draftTimer?.cancel();
     _clearItems();
     for (final list in _uploads.values) {

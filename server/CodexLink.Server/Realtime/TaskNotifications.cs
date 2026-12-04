@@ -19,7 +19,7 @@ public sealed record TaskNoticeJournal(string Epoch, long Cursor, TaskNotice[] I
     PendingChatQuestion[]? PendingQuestions = null);
 
 public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc, ILogger<TaskNotifications> logger,
-    IHostApplicationLifetime lifetime, ProjectCatalog projects, EventHub events) : BackgroundService
+    IHostApplicationLifetime lifetime, ProjectCatalog projects, EventHub events, QuestionDismissals dismissals) : BackgroundService
 {
     private const int Capacity = 256;
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -72,7 +72,7 @@ public sealed partial class TaskNotifications(Configuration config, CodexRpc rpc
         }
         // Native request IDs belong to the previous RPC connection. Async
         // questions remain answerable from the saved conversation history.
-        lock (_gate) ResolveQuestions(n => n.QuestionId!.StartsWith("native:", StringComparison.Ordinal));
+        lock (_gate) ResolveQuestions(n => n.QuestionId.StartsWith("native:", StringComparison.Ordinal) || dismissals.Contains(n.ThreadId, n.QuestionId));
         rpc.Notification += Capture;
         await base.StartAsync(cancellationToken);
     }
