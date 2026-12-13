@@ -146,11 +146,26 @@ def package_server(rid, publish, output, version, use_upx):
         return archive, info
 
 
+def publish_android(apk):
+    """Only configured release machines send the universal APK to the private catalogue."""
+    publisher = os.environ.get('ADMINSHARE_PUBLISHER')
+    if not publisher and os.environ.get('LOCALAPPDATA'):
+        candidate = Path(os.environ['LOCALAPPDATA']) / 'SylvieShare/AdminShare/Publisher/deploy/publish.py'
+        if candidate.is_file():
+            publisher = str(candidate)
+    if not publisher:
+        print('AdminShare publisher is not configured. Local assets only.', flush=True)
+        return
+    run(os.environ.get('ADMINSHARE_PYTHON') or os.sys.executable, '-I', publisher, 'codexlink', apk,
+        '--sha256', digest(apk))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--all', action='store_true', help='Build all four server targets')
     parser.add_argument('--rids', nargs='+', choices=RIDS, default=['linux-musl-x64'])
     parser.add_argument('--android', action='store_true', help='Build signed ARM64, ARMv7, x86_64 and universal APKs')
+    parser.add_argument('--android-only', action='store_true', help='Build the signed universal APK without the gateway')
     parser.add_argument('--skip-checks', action='store_true', help='Skip Flutter analyze/tests already run for this source')
     parser.add_argument('--no-upx', action='store_true', help='Keep every executable uncompressed')
     parser.add_argument('--version', help='Release version; defaults to client/pubspec.yaml')
@@ -158,11 +173,13 @@ def main():
     version = args.version or re.search(r'^version:\s*([^+\s]+)', (ROOT / 'client/pubspec.yaml').read_text(), re.M)[1]
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?', version):
         parser.error('Use a semantic version without a leading v.')
-    rids = RIDS if args.all else tuple(dict.fromkeys(args.rids))
+    if args.android_only and (args.all or args.android):
+        parser.error('Use --android-only on its own.')
+    rids = () if args.android_only else (RIDS if args.all else tuple(dict.fromkeys(args.rids)))
     if not args.no_upx and any(r != 'win-arm64' for r in rids) and not shutil.which('upx'):
         parser.error('Install UPX, or explicitly use --no-upx.')
     client = ROOT / 'client'
-    if args.android:
+    if args.android or args.android_only:
         run('flutter', '--no-version-check', 'pub', 'get', cwd=client)
         if not args.skip_checks:
             run('flutter', '--no-version-check', 'analyze', cwd=client)
@@ -180,23 +197,26 @@ def main():
         archive, info = package_server(rid, publish, output, version, not args.no_upx)
         assets.append(archive)
         builds.append(info)
-    if args.android:
+    if args.android or args.android_only:
         run(os.sys.executable, ROOT / 'scripts/prepare-android-signing.py')
-        run('flutter', '--no-version-check', 'build', 'apk', '--release', '--split-per-abi', '--no-pub', '--build-name=' + version, '--dart-define=CODEXLINK_VERSION=' + version, cwd=client)
-        for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
-            source = client / f'build/app/outputs/flutter-apk/app-{abi}-release.apk'
-            target = output / f'CodexLink-v{version}-android-{abi}.apk'
-            shutil.copyfile(source, target)
-            assets.append(target)
+        if not args.android_only:
+            run('flutter', '--no-version-check', 'build', 'apk', '--release', '--split-per-abi', '--no-pub', '--build-name=' + version, '--dart-define=CODEXLINK_VERSION=' + version, cwd=client)
+            for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+                source = client / f'build/app/outputs/flutter-apk/app-{abi}-release.apk'
+                target = output / f'CodexLink-v{version}-android-{abi}.apk'
+                shutil.copyfile(source, target)
+                assets.append(target)
         run('flutter', '--no-version-check', 'build', 'apk', '--release', '--no-pub', '--build-name=' + version, '--dart-define=CODEXLINK_VERSION=' + version, cwd=client)
-        target = output / f'CodexLink-v{version}-android-universal.apk'
-        shutil.copyfile(client / 'build/app/outputs/flutter-apk/app-release.apk', target)
-        assets.append(target)
+        universal = output / f'CodexLink-v{version}-android-universal.apk'
+        shutil.copyfile(client / 'build/app/outputs/flutter-apk/app-release.apk', universal)
+        assets.append(universal)
     # Hash every finished asset in this version directory, including targets built
     # by a previous explicit --rids invocation. Never include old debug binaries.
     assets = sorted(p for p in output.iterdir() if p.name.endswith(('.tar.gz', '.zip', '.apk')))
     (output / 'SHA256SUMS').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in assets), encoding='ascii')
     print('Release assets:', output, flush=True)
+    if args.android or args.android_only:
+        publish_android(universal)
 
 
 if __name__ == '__main__':

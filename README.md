@@ -105,6 +105,8 @@ flutter test
 flutter build apk --release
 ```
 
+Для выпуска Android из корня репозитория выполните `python scripts/build-release.py --android-only`. При совместном выпуске со шлюзом используйте `--android`. На настроенной машине обе команды автоматически отправляют универсальный подписанный APK в закрытый каталог AdminShare после сборки и расчёта SHA-256. Нужен издатель из `deploy/install-publisher.ps1` проекта AdminShare или путь к нему в `ADMINSHARE_PUBLISHER`. Для новой версии увеличьте номер сборки в `client/pubspec.yaml`. Без установленного издателя выпуск остаётся локальным. Обычная команда Flutter ничего не публикует.
+
 Установочный файл находится в `client/build/app/outputs/flutter-apk/app-release.apk`. Сохраните локальный ключ подписи и его настройки для будущих обновлений приложения. [Сборка шлюза](server/README.md) · [Проверка безопасности](docs/security-review-2026-12-01.md).
 
 Форк основан на [CodexLink](https://github.com/mysteriousmy/CodexLink). Применяется [лицензия MIT](LICENSE).
